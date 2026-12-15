@@ -193,6 +193,8 @@ mod tests {
         let theme = crate::theme::load_theme(&[themes], "Dark Modern").unwrap();
         let dir = std::env::temp_dir().join(format!("code-gpui-update-{}-{:?}", std::process::id(), std::thread::current().id()));
         std::fs::create_dir_all(dir.join("User")).unwrap();
+        // Release notes are off by default. This fixture exercises an explicit opt-in.
+        std::fs::write(dir.join("User/settings.json"), r#"{"update.showReleaseNotes": true}"#).unwrap();
         let settings = Arc::new(Mutex::new(config::service::Settings::load(config::registry::Registry::with_extensions(&[]), dir.join("User"), None)));
         let host = crate::host_sync::HostSync::new(std::sync::mpsc::channel().0);
         let shared_storage = Arc::new(Mutex::new(storage::Storage::in_memory()));
@@ -203,7 +205,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn release_notes_are_offered_once_after_a_minor_update(cx: &mut TestAppContext) {
+    fn opted_in_release_notes_are_offered_once_after_a_minor_update(cx: &mut TestAppContext) {
         let (workbench, cx) = workbench(cx);
         // Nothing listens on port 9: the notes cannot be fetched, so the prompt stands in for the editor.
         let url = Some("http://127.0.0.1:9/releases");
