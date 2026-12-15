@@ -22,8 +22,6 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: styles },
       { rel: "icon", href: icon },
     ],
-    // Vexdock analytics beacon, served first-party by the rscode.app proxy.
-    scripts: [{ src: "/_vx/script.js", defer: true }],
   }),
   component: Root,
 });

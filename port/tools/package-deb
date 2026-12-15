@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Ubuntu 24.04 amd64. Run from the checkout after cargo gc build --release -p app --locked.
+# The argument is the matching package-linux folder. Only reuse the runtime and resources,
+# always install the locally compiled editor. VSCODE_SRC supplies the workspace MIME template.
+set -euo pipefail
+source "$(dirname "$0")/vscode-src.sh"
+target=${CARGO_TARGET_DIR:-native/target}
+bundle=${1:-"$target/RSCode-linux-x64"}
+binary=$target/release/rscode
+if [[ $(dpkg --print-architecture) != amd64 || ! -x $binary || ! -x $bundle/bun ]]; then
+  echo "package-deb requires an amd64 host, $binary and $bundle/bun" >&2
+  exit 1
+fi
+for elf in "$binary" "$bundle/bun"; do
+  file -b "$elf" | grep -q '^ELF 64-bit .*x86-64' || { echo "Expected a Linux x64 executable at $elf" >&2; exit 1; }
+done
+src=$bundle/resources/app
+version=$(jq -er '.version' "$VSCODE_SRC/package.json")
+release=$(jq -er '.release' port/product.json)
+jq -e --arg v "$version" --argjson r "$release" \
+  '.version == $v and .release == $r and .applicationName == "rscode" and .quality == "stable"' "$src/product.json" >/dev/null ||
+  { echo "Expected stable RSCode $version.$release resources" >&2; exit 1; }
+deb_version=$version.$release+privacy1
+dpkg --validate-version "$deb_version"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+root=$tmp/pkg
+lib=$root/usr/lib/rscode
+app=$lib/resources/app
+mkdir -p "$root"/{DEBIAN,usr/bin,usr/share/mime/packages} "$lib/bin"
+cp -a "$bundle/resources" "$lib/"
+install -m755 "$binary" "$lib/rscode"
+strip --strip-debug "$lib/rscode"
+install -m755 "$bundle/bun" "$lib/bun"
+install -m755 "$bundle/bin/rscode" "$lib/bin/rscode"
+ln -s ../lib/rscode/bin/rscode "$root/usr/bin/rscode"
+# Keep updates under the package manager's control, as in flake.nix.
+commit=$(git rev-parse HEAD)
+jq --arg commit "$commit" '.commit = $commit | del(.updateUrl, .releaseNotesUrl, .agentsTelemetryAppName)' \
+  "$src/product.json" >"$app/product.json"
+for pack in port/extensions/language-pack-*; do
+  dest=$app/extensions/${pack##*/}
+  mkdir -p "$dest"
+  cp -r "$pack/package.json" "$pack/translations" "$dest/"
+done
+install -Dm644 "$bundle/com.rokartur.rscode.desktop" "$root/usr/share/applications/com.rokartur.rscode.desktop"
+install -Dm644 port/AppIcon.png "$root/usr/share/icons/hicolor/512x512/apps/rscode.png"
+install -Dm644 LICENSE.txt "$root/usr/share/doc/rscode/copyright"
+sed 's/@@NAME_LONG@@/RSCode/g; s/@@NAME@@/rscode/g' "$VSCODE_SRC/resources/linux/code-workspace.xml" \
+  >"$root/usr/share/mime/packages/rscode-workspace.xml"
+chmod -R go-w "$root"
+mkdir "$tmp/debian"
+printf 'Source: rscode\n\nPackage: rscode\nArchitecture: amd64\n' >"$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O pkg/usr/lib/rscode/{rscode,bun} | sed -n 's/^shlibs:Depends=//p')
+test -n "$deps"
+cat >"$root/DEBIAN/control" <<EOF
+Package: rscode
+Version: $deb_version
+Section: devel
+Priority: optional
+Architecture: amd64
+Maintainer: Local Builder <builder@example.invalid>
+Installed-Size: $(du -sk "$root/usr" | cut -f1)
+Depends: $deps, ca-certificates, curl, libvulkan1, libsecret-1-0, libwayland-client0, libx11-xcb1, xdg-utils
+Recommends: git
+Description: Native Rust code editor with privacy defaults
+ Local RSCode build with temporary extension host identifiers and
+ automatic update checks and workspace recommendations disabled by default.
+EOF
+dpkg-deb --root-owner-group -Zxz -z4 --build "$root" "$target/rscode_${deb_version}_amd64.deb"

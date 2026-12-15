@@ -26,7 +26,6 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use gpui::{Context, Window};
 use serde_json::{Value, json};
-use storage::state::FileStorage;
 
 use crate::host_sync::{HostMessage, HostSync};
 use crate::languages::Languages;
@@ -192,7 +191,7 @@ fn run_extension_host(
     status: &UnboundedSender<String>,
     window_closed: &AtomicBool,
 ) -> anyhow::Result<()> {
-    let WindowState { launch, app_root, extensions, settings, mut storage, workspace_trusted, workspace, development, host_debug, watch_errors } = window_state;
+    let WindowState { launch, app_root, extensions, settings, storage, workspace_trusted, workspace, development, host_debug, watch_errors } = window_state;
     let user_data = launch.user_data;
     let paths = SessionPaths { app_root: &app_root, user_data: &user_data, workspace: workspace.as_ref() };
     let extension_tests = development.as_ref().is_some_and(|development| development.tests_path.is_some());
@@ -200,10 +199,6 @@ fn run_extension_host(
     init["quality"] = json!(product::quality());
     // localProcessExtensionHost.ts: console stacks are forwarded unless a packaged (built) stable build runs.
     init["consoleForward"]["includeStack"] = json!(!(product::is_bundled(&app_root) && product::is_stable()));
-    // StateService of main.ts: `storage.json` in the global storage folder.
-    let global_storage = user_data.join("User/globalStorage");
-    std::fs::create_dir_all(&global_storage)?;
-    init["telemetryInfo"] = storage.telemetry_info(&mut FileStorage::open(&global_storage.join("storage.json")));
     if let Some(development) = &development {
         development.add_to_init_data(&mut init);
     }

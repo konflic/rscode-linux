@@ -40,6 +40,10 @@ The binary finds the app folder by its position: `app/src/product.rs::BUNDLED_AP
 
 **Trap:** `port/tools/package-app` fails when `out-exthost` is older than `port/tools/build-exthost`, `port/product.json` or a `port/patches/src-*.patch`. It compares with the port's inputs only, so after a change in `upstream/` run `port/tools/build-exthost` yourself.
 
+## Ubuntu 24.04 amd64
+
+Run `port/tools/package-deb` with the matching stable `port/tools/package-linux` folder after building the release editor. The script uses `$CARGO_TARGET_DIR/release/rscode` (default `native/target/release/rscode`) for the executable and reuses the folder's Bun, CLI, desktop entry and application resources. Supply `VSCODE_SRC` for the VS Code workspace MIME template. The build needs Bash, jq, Git, file, binutils, dpkg-dev and xz-utils. The resulting `.deb` sits in the target directory. Install a replacement package to update this build.
+
 ## Signing and notarization
 
 All of it is in `port/tools/package-app`, in this order. The order is the contract: each step seals what the earlier ones wrote.

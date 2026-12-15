@@ -8,6 +8,25 @@ const checks = {
 		assert.strictEqual(vscode.env.isTelemetryEnabled, false);
 		assert.strictEqual(typeof vscode.env.onDidChangeTelemetryEnabled, 'function');
 	},
+	'extensions see privacy defaults on a fresh profile'() {
+		const settings = vscode.workspace.getConfiguration();
+		for (const [key, expected] of Object.entries({
+			'telemetry.telemetryLevel': 'off',
+			'telemetry.enableTelemetry': false,
+			'telemetry.enableCrashReporter': false,
+			'workbench.enableExperiments': false,
+			'update.mode': 'manual',
+			'update.showReleaseNotes': false,
+			'extensions.autoCheckUpdates': false,
+			'extensions.autoUpdate': 'off',
+			'extensions.ignoreRecommendations': true,
+			'json.schemaDownload.enable': false,
+			'npm.fetchOnlinePackageInfo': false,
+			'js/ts.tsserver.automaticTypeAcquisition.enabled': false,
+		})) {
+			assert.strictEqual(settings.get(key), expected, key);
+		}
+	},
 	async 'a telemetry logger never calls its sender'() {
 		const sent = [];
 		const logger = vscode.env.createTelemetryLogger({ sendEventData: (name, data) => sent.push(name), sendErrorData: error => sent.push(String(error)) });

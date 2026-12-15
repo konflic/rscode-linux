@@ -66,7 +66,7 @@ Settings that upstream renamed are moved by `app/src/workbench/configuration_mig
 
 The workspace id is upstream's (`exthost/src/session.rs::workspace_id`). The profile and workspace storages are shared with the session thread through `exthost/src/main_thread_storage.rs::MainThreadStorage`: an extension's `globalState` is one JSON string under its id in profile storage, its `workspaceState` the same in workspace storage. Extension test runs use `storage/src/lib.rs::in_memory`.
 
-`storage.json` (`User/globalStorage/storage.json`) is for state needed before a window exists: the profiles, the windows of the last session (`app/src/windows_state.rs`), the telemetry ids. Each writer opens it again for its change (`app/src/user_data_profile.rs::edit`), so the keys another writer set are kept. Keep a `FileStorage` only for the length of one change.
+`storage.json` (`User/globalStorage/storage.json`) is for state needed before a window exists: the profiles, the windows of the last session (`app/src/windows_state.rs`). Each writer opens it again for its change (`app/src/user_data_profile.rs::edit`), so the keys another writer set are kept. Keep a `FileStorage` only for the length of one change.
 
 **Invariant:** keys and value formats are upstream's, so a VS Code user data folder loads as it is and the settings import can copy rows (`app/src/settings_import.rs`). A key the port invents is a decision in `port/notes.md`.
 

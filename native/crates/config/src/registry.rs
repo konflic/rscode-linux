@@ -481,7 +481,23 @@ impl Registry {
         }
     }
 
-    fn insert(&mut self, key: String, property: Property) {
+    fn insert(&mut self, key: String, mut property: Property) {
+        // Keep the Settings UI and the host's default model in sync, including built-in extension settings.
+        // Leave manual updates, gallery searches and explicit user choices available.
+        let privacy_default = match key.as_str() {
+            "telemetry.telemetryLevel" | "extensions.autoUpdate" => Some(json!("off")),
+            "update.mode" => Some(json!("manual")),
+            "tombi.args" => Some(json!(["--offline"])),
+            "extensions.ignoreRecommendations" | "typescript.disableAutomaticTypeAcquisition" => Some(json!(true)),
+            "telemetry.enableTelemetry" | "telemetry.enableCrashReporter" | "telemetry.editStats.enabled" | "telemetry.feedback.enabled"
+            | "workbench.enableExperiments" | "update.showReleaseNotes" | "extensions.autoCheckUpdates" | "json.schemaDownload.enable"
+            | "npm.fetchOnlinePackageInfo" | "js/ts.tsserver.automaticTypeAcquisition.enabled" => Some(json!(false)),
+            _ => None,
+        };
+        if let Some(value) = privacy_default {
+            Arc::make_mut(&mut property.schema)["default"] = value.clone();
+            property.default_default = Some(value);
+        }
         self.cached_default_model = None;
         self.cached_context_keys = None;
         if !self.properties.contains_key(&key) {
@@ -639,6 +655,42 @@ fn default_for_type(type_: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn privacy_defaults_disable_telemetry_and_automatic_network_checks() {
+        let extension = json!({ "contributes": { "configuration": { "properties": {
+            "json.schemaDownload.enable": { "type": "boolean", "default": true },
+            "npm.fetchOnlinePackageInfo": { "type": "boolean", "default": true },
+            "js/ts.tsserver.automaticTypeAcquisition.enabled": { "type": "boolean", "default": true },
+            "typescript.disableAutomaticTypeAcquisition": { "type": "boolean", "default": false },
+            "tombi.args": { "type": "array", "default": null }
+        } } } });
+        for stable in [false, true] {
+            let registry = Registry::build_with_extensions(stable, &[("test.builtin", &extension)]);
+            let model = registry.default_model();
+            for (key, value) in [
+                ("telemetry.telemetryLevel", json!("off")),
+                ("telemetry.enableTelemetry", json!(false)),
+                ("telemetry.enableCrashReporter", json!(false)),
+                ("telemetry.editStats.enabled", json!(false)),
+                ("telemetry.feedback.enabled", json!(false)),
+                ("workbench.enableExperiments", json!(false)),
+                ("update.mode", json!("manual")),
+                ("update.showReleaseNotes", json!(false)),
+                ("extensions.autoCheckUpdates", json!(false)),
+                ("extensions.autoUpdate", json!("off")),
+                ("extensions.ignoreRecommendations", json!(true)),
+                ("json.schemaDownload.enable", json!(false)),
+                ("npm.fetchOnlinePackageInfo", json!(false)),
+                ("js/ts.tsserver.automaticTypeAcquisition.enabled", json!(false)),
+                ("typescript.disableAutomaticTypeAcquisition", json!(true)),
+                ("tombi.args", json!(["--offline"])),
+            ] {
+                assert_eq!(registry.property(key).unwrap().schema["default"], value, "{key}");
+                assert_eq!(model.get_value(Some(key)), Some(value), "{key}");
+            }
+        }
+    }
 
     #[test]
     fn the_unc_settings_are_registered_only_on_windows_and_restrict_by_default() {

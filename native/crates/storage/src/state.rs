@@ -1,5 +1,5 @@
 //! platform/state/node/stateService.ts: `FileStorage`, the `storage.json` of the user data folder that main
-//! process services keep their state in (profiles and their associations, the telemetry machine id).
+//! process services keep their state in (profiles and their associations, window state).
 //! Saves are written at once, as `SaveStrategy.IMMEDIATE`; upstream's delayed strategy only batches them.
 
 use std::fs;

@@ -20,7 +20,7 @@ use crate::main_thread_configuration::MainThreadConfiguration;
 use crate::main_thread_files::MainThreadFiles;
 use crate::main_thread_workspace::{MainThreadWorkspace, Outgoing};
 use crate::main_thread_secret_state::MainThreadSecretState;
-use crate::main_thread_storage::MainThreadStorage;
+use crate::main_thread_storage::{MainThreadStorage, generate_uuid};
 use crate::rpc::{self, Arg, Message, Reply};
 use crate::scan::{ScannedExtension, extension_identifier, file_uri};
 use crate::utc::logs_folder_name;
@@ -38,8 +38,8 @@ pub fn window_logs_path(user_data: &Path) -> PathBuf {
     user_data.join("logs").join(SESSION_START.get_or_init(|| logs_folder_name(SystemTime::now()))).join("window1")
 }
 
-/// `IExtensionHostInitData` for a desktop window. Telemetry identifiers are placeholders the app replaces with
-/// `MainThreadStorage::telemetry_info`; exthost-probe keeps them.
+/// `IExtensionHostInitData` for a desktop window. Keep the extension API's UUIDs local to this host.
+/// Never read or persist a machine identifier or installation date.
 pub fn init_data(paths: &SessionPaths, extensions: &[ScannedExtension], version: &str) -> Value {
     let descriptions: Vec<&Value> = extensions.iter().map(|e| &*e.description).collect();
     let ids: Vec<Value> = extensions.iter().map(|e| extension_identifier(&e.id)).collect();
@@ -76,11 +76,11 @@ pub fn init_data(paths: &SessionPaths, extensions: &[ScannedExtension], version:
             "myExtensions": ids,
         },
         "telemetryInfo": {
-            "sessionId": "someValue.sessionId",
-            "machineId": "someValue.machineId",
+            "sessionId": generate_uuid(),
+            "machineId": generate_uuid(),
             "sqmId": "",
-            "devDeviceId": "",
-            "firstSessionDate": "",
+            "devDeviceId": generate_uuid(),
+            "firstSessionDate": crate::utc::utc_string(SystemTime::UNIX_EPOCH),
         },
         "logLevel": 3,
         "loggers": [],
@@ -927,6 +927,17 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn host_identifiers_do_not_survive_a_restart() {
+        let paths = SessionPaths { app_root: Path::new("/app"), user_data: Path::new("/user"), workspace: None };
+        let first = init_data(&paths, &[], "1.150.0");
+        let next = init_data(&paths, &[], "1.150.0");
+        for key in ["sessionId", "machineId", "devDeviceId"] {
+            assert_ne!(first["telemetryInfo"][key], next["telemetryInfo"][key], "{key}");
+        }
+        assert_eq!(first["telemetryInfo"]["firstSessionDate"], "Thu, 01 Jan 1970 00:00:00 GMT");
+    }
 
     /// workspaces.test.ts 'workspace identifiers are stable' (the local workspace file).
     #[test]

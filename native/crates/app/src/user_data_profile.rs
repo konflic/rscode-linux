@@ -12,8 +12,7 @@ use storage::state::FileStorage;
 
 /// The app-wide profiles service, one for all windows of the process.
 pub struct UserDataProfilesService {
-    /// `User/globalStorage/storage.json`, opened again for each change so the telemetry ids the extension host
-    /// sessions write into the same file are kept.
+    /// Reopen `User/globalStorage/storage.json` for each change to preserve other writers' keys.
     state_file: PathBuf,
     pub profiles: Profiles,
     /// The profile each open window runs, by its workbench: what keeps a transient profile alive.
