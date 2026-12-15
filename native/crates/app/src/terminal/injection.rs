@@ -138,14 +138,12 @@ fn are_pwsh_implied_args(args: &[String]) -> bool {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     fn inject(executable: &str, args: &[&str]) -> Option<Injection> {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
         injection(Path::new(executable), &args, "n", Path::new("/scripts"), "/prefix:", Path::new("/tmp/z"), "/home")
     }
 
     /// terminalEnvironment.test.ts `getShellIntegrationInjection` cases for bash and zsh on macOS.
-    #[cfg(unix)]
     #[test]
     fn bash_gets_the_init_file_and_a_login_flag() {
         let plain = inject("/bin/bash", &[]).unwrap();
@@ -160,7 +158,6 @@ mod tests {
         assert_eq!(inject("/bin/csh", &[]), None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn zsh_moves_its_dotfiles_into_zdotdir() {
         let login = inject("/bin/zsh", &["-l"]).unwrap();
@@ -172,7 +169,6 @@ mod tests {
         assert_eq!(inject("/bin/zsh", &["-i"]), None, "upstream only keeps its own argument arrays, by identity");
     }
 
-    #[cfg(unix)]
     #[test]
     fn only_a_stable_build_tells_the_scripts_it_is_stable() {
         for (quality, stable) in [(Some("stable"), "1"), (Some("insider"), "0"), (None, "0")] {
@@ -181,18 +177,4 @@ mod tests {
         }
     }
 
-    /// terminalEnvironment.ts on Windows: PowerShell gets the script under `try`, Git Bash its init file, others none.
-    #[cfg(windows)]
-    #[test]
-    fn windows_injects_powershell_and_git_bash() {
-        let inject = |executable: &str, args: &[&str]| {
-            let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-            injection(Path::new(executable), &args, "n", Path::new(r"C:\scripts"), "", Path::new(r"C:\z"), "")
-        };
-        let pwsh = inject(r"C:\Program Files\PowerShell\7\pwsh.exe", &[]).unwrap();
-        assert_eq!(pwsh.args, ["-noexit", "-command", r#"try { . "C:\scripts\shellIntegration.ps1" } catch {}"#]);
-        assert_eq!(inject(r"C:\Windows\System32\WindowsPowerShell\v1.0\PowerShell.exe", &["-l", "-nologo"]).unwrap().args[0], "-l");
-        assert_eq!(inject(r"C:\Program Files\Git\bin\bash.exe", &["--login", "-i"]).unwrap().args, ["--init-file", r"C:\scripts/shellIntegration-bash.sh"]);
-        assert_eq!(inject(r"C:\Windows\System32\cmd.exe", &[]), None);
-    }
 }

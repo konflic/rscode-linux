@@ -822,7 +822,7 @@ mod tests {
     use crate::Registry;
     use crate::raw::RawGrammarSource;
 
-    // rscode#311: each `b` costs one scan that backtracks over the 27 `a` before it (47 ms on the Studio, under
+    // rscode#311: each `b` costs one scan that backtracks over the 27 `a` before it (47 ms, under
     // Oniguruma's retry limit), so the 60 runs pass the limit long before the `{` that would open the block.
     #[test]
     fn a_line_past_the_time_limit_keeps_its_tokens_so_far_and_its_start_state() {

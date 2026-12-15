@@ -521,14 +521,12 @@ mod tests {
         assert_eq!(uris, ["file:///src/test", "file:///a%20b/c"]);
         // A `file` folder keeps the path it was opened with; `uri.fsPath` would lowercase the drive letter.
         assert_eq!(Workspace::folder(PathBuf::from("/C:/Work")).folders[0].fs_path(), Path::new("/C:/Work"));
-        #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStrExt;
             let latin1 = PathBuf::from(std::ffi::OsStr::from_bytes(b"/src/caf\xe9"));
             assert_eq!(Workspace::folder(latin1.clone()).folders[0].fs_path(), latin1, "a non-UTF-8 name is kept, not made lossy");
         }
         // On Windows a `file` uri entry is read through URI.parse, which drops the one it rejects.
-        #[cfg(unix)]
         {
             assert_eq!(folders(json!([{ "uri": "file://////tmp" }])), [("////tmp".to_owned(), "tmp".to_owned())], "a uri entry URI.parse rejects still opens as its path");
             let rejected = &Workspace::folder(PathBuf::from("////tmp")).folders[0];

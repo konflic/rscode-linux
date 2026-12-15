@@ -1,7 +1,7 @@
 //! `window.titleBarStyle` and `window.controlsStyle` on Linux (window.ts `getTitleBarStyle`, `getWindowControlsStyle`,
 //! electron-browser titlebarPart.ts); the design and its differences from upstream are in port/notes.md, milestone 23.
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests;
 
 use std::cell::Cell;

@@ -86,7 +86,6 @@ fn the_simple_dialog_lists_a_folder_and_picks_a_typed_file(cx: &mut gpui::TestAp
 
 /// simpleFileDialog.test.ts "folder pickers stay single-select so folder rows navigate".
 #[gpui::test]
-#[cfg_attr(windows, ignore = "the simple dialog has no drive paths or `\\` separator yet (port/ledger.md M24)")]
 fn the_simple_dialog_folder_picker_stays_single_select_so_folder_rows_navigate(cx: &mut gpui::TestAppContext) {
     let dir = std::env::temp_dir().join(format!("code-gpui-simple-dialog-folders-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -123,15 +122,4 @@ fn paths_split_and_join_as_posix_uris() {
     assert_eq!(basename_with_trailing_slash("/a/b/"), format!("b{}", std::path::MAIN_SEPARATOR));
     assert!(is_equal_or_parent_ignore_case("/A/b", "/a"));
     assert_eq!(root("/a/b"), "/");
-}
-
-/// On Windows a drive's root is its own parent, and the input shows `pathFromUri`: the drive letter upper case, `\`.
-#[cfg(windows)]
-#[test]
-fn windows_paths_stop_at_the_drive_and_show_backslashes() {
-    assert_eq!((dirname("/c:/a"), dirname("/c:/"), root("/c:/a/b")), ("/c:/".to_owned(), "/c:/".to_owned(), "/c:/".to_owned()));
-    assert_eq!(join_path("/c:/a/", ".."), "/c:/");
-    assert_eq!(remote_uri_from(r"C:\Users\a"), "/C:/Users/a");
-    assert_eq!((path_from("/c:/Users/a", true), path_from("/C:/", false)), (r"C:\Users\a\".to_owned(), r"C:\".to_owned()));
-    assert_eq!(fs_path("/c:/Users/a/"), std::path::PathBuf::from(r"C:\Users\a\"));
 }

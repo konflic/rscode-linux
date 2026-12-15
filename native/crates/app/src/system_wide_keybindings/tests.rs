@@ -151,7 +151,6 @@ fn a_trigger_reads_the_current_binding_with_its_args() {
 
 /// Chromium's X11 listener: a grab another client holds fails, a press of a grabbed key (with Num Lock on too)
 /// reaches the receiver. Runs under Xvfb; without an X display every registration fails.
-#[cfg(target_os = "linux")]
 #[test]
 fn x11_grabs_fail_when_taken_and_report_presses() {
     use futures::StreamExt as _;
@@ -189,7 +188,6 @@ fn x11_grabs_fail_when_taken_and_report_presses() {
 }
 
 /// xdg_shortcut.cc `AcceleratorToXdgShortcut`.
-#[cfg(target_os = "linux")]
 #[test]
 fn xdg_triggers_name_the_modifiers_in_chromium_order() {
     use super::linux::xdg_trigger;
@@ -205,7 +203,6 @@ fn xdg_triggers_name_the_modifiers_in_chromium_order() {
 /// Chromium's portal listener in a Wayland session: a registration binds the set with Electron's description and an
 /// XDG trigger, and the portal's Activated signal reaches the receiver. Runs against a fake GlobalShortcuts portal
 /// on a private bus; without dbus-daemon it returns early.
-#[cfg(target_os = "linux")]
 #[test]
 fn portal_binds_the_accelerators_and_reports_activations() {
     use futures::StreamExt as _;
@@ -235,7 +232,6 @@ fn portal_binds_the_accelerators_and_reports_activations() {
 }
 
 /// The org.freedesktop.portal.GlobalShortcuts calls `PortalShortcuts` makes, answered at once on the Request path.
-#[cfg(target_os = "linux")]
 mod fake_portal {
     use std::collections::HashMap;
 
@@ -295,24 +291,4 @@ mod fake_portal {
         connection.emit_signal(Some(sender.as_str()), request.as_str(), "org.freedesktop.portal.Request", "Response", &(0u32, results)).await.unwrap();
         OwnedObjectPath::try_from(request).unwrap()
     }
-}
-
-/// RegisterHotKey gives an accelerator to one window system-wide, which is why the app shares one `HotKeys` across
-/// its workbench windows: a second `HotKeys` does not abort the app, and a dropped one frees its accelerators.
-#[cfg(target_os = "windows")]
-#[test]
-fn a_hot_key_is_held_once_system_wide_and_freed_when_dropped() {
-    let k = candidate("Ctrl+Alt+Shift+F9", "ctrl+alt+shift+f9", "cmd", None, false);
-    let (first_sender, _first) = futures::channel::mpsc::unbounded();
-    let mut first = super::HotKeys::new(first_sender);
-    if !first.register(&k) {
-        // Another application holds the key on this machine.
-        return;
-    }
-    let (second_sender, _second) = futures::channel::mpsc::unbounded();
-    let mut second = super::HotKeys::new(second_sender);
-    assert!(!second.register(&k), "a hot key is registered once system-wide");
-    drop(first);
-    assert!(second.register(&k));
-    assert_eq!(second.accelerator(2), Some("Ctrl+Alt+Shift+F9"));
 }

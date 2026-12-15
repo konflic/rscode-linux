@@ -1,29 +1,13 @@
-//! IPowerService (workbench/services/power, the powerMonitor and powerSaveBlocker calls of
-//! nativeHostMainService.ts): the queries MainThreadPower forwards and the events it sends the extension host.
+//! Monitor power, idle time and accessibility settings on Linux.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use serde_json::{Value, json};
 
-#[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "linux")]
 use linux::{Assertion, create_assertion, release_assertion, screen_locked};
-#[cfg(target_os = "linux")]
 pub use linux::{animations_disabled, on_battery_power, system_idle_time, thermal_state, watch, watch_accessibility_display};
-#[cfg(target_os = "macos")]
-use macos::{Assertion, create_assertion, release_assertion, screen_locked};
-#[cfg(target_os = "macos")]
-pub use macos::{on_battery_power, system_idle_time, thermal_state, watch, watch_accessibility_display};
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows::{Assertion, create_assertion, release_assertion, screen_locked};
-#[cfg(target_os = "windows")]
-pub use windows::{animations_disabled, high_contrast, on_battery_power, screen_reader, system_idle_time, thermal_state, watch, watch_accessibility_display};
 
 /// powerMonitor.getSystemIdleState (Chromium `CalculateIdleState`): locked first, then idle past the threshold.
 pub fn system_idle_state(threshold: u64) -> &'static str {
@@ -33,7 +17,7 @@ pub fn system_idle_state(threshold: u64) -> &'static str {
     if system_idle_time() >= threshold { "idle" } else { "active" }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 fn thermal_state_name(state: isize) -> &'static str {
     match state {
         0 => "nominal",

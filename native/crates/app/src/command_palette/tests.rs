@@ -286,7 +286,6 @@ fn contributed_command_messages() {
 
 /// terminal.clipboard.contribution.ts registers Paste Selection, an f1 action, only on Linux: the palette lists it
 /// and the Keyboard Shortcuts editor names it.
-#[cfg(target_os = "linux")]
 #[test]
 fn linux_lists_paste_selection() {
     let menu = menu(&[]);
@@ -297,17 +296,10 @@ fn linux_lists_paste_selection() {
     assert_eq!(reference_label("workbench.action.terminal.pasteSelection"), Some("Terminal: Paste Selection into Active Terminal"));
 }
 
-/// A reference title is a formatted message ("Show References" of viewsService's "Show {0}"): under a language
-/// pack it keeps its argument, and no row shows a bare `{0}`.
 #[test]
-fn a_language_pack_fills_the_arguments_of_formatted_titles() {
-    let pack: Value = serde_json::from_str(include_str!("../../../../../port/extensions/language-pack-nb/translations/main.i18n.json")).unwrap();
-    let _pack = crate::nls::test_pack::set(pack["contents"].clone());
+fn english_palette_titles_have_no_unfilled_arguments_or_locale_picker() {
     let menu = menu(&[]);
-    let label = |id: &str| menu.iter().find(|item| item.id == id).unwrap_or_else(|| panic!("{id}")).label();
-    assert_eq!(label("workbench.view.extension.references-view"), "Vis: Vis References");
-    assert_eq!(label("npm.focus"), "Utforsker: Fokuser på visningen NPM Scripts");
-    assert_eq!(label("workbench.action.debug.configure"), "Åpne 'launch.json'");
+    assert!(menu.iter().all(|item| !matches!(item.id.as_str(), "workbench.action.configureLocale" | "workbench.action.clearLocalePreference")));
     let bare: Vec<String> = menu.iter().map(MenuItem::label).filter(|label| label.contains("{0}")).collect();
     assert_eq!(bare, Vec::<String>::new());
 }

@@ -621,11 +621,8 @@ mod tests {
         permissions.set_readonly(false);
         std::fs::set_permissions(&file, permissions).unwrap();
 
-        #[cfg(unix)]
         let linked = std::os::unix::fs::symlink(root.join("folder/a.txt"), root.join("file-link")).and_then(|()| std::os::unix::fs::symlink(root.join("folder"), root.join("folder-link")));
         // Creating a link needs Developer Mode or an elevated process on Windows (ERROR_PRIVILEGE_NOT_HELD).
-        #[cfg(windows)]
-        let linked = std::os::windows::fs::symlink_file(root.join("folder/a.txt"), root.join("file-link")).and_then(|()| std::os::windows::fs::symlink_dir(root.join("folder"), root.join("folder-link")));
         match linked {
             Err(error) if cfg!(windows) && error.raw_os_error() == Some(1314) => eprintln!("skipped links: {error}"),
             linked => {
@@ -644,7 +641,6 @@ mod tests {
     }
 
     /// diskFileSystemProvider.test.ts named pipes: a write with no reader fails at once, with one it gets the content.
-    #[cfg(unix)]
     #[test]
     fn fifo_write_fails_without_a_reader_and_reaches_one() {
         use std::io::Read;
@@ -665,7 +661,6 @@ mod tests {
 
     /// A named pipe with an idle reader and a non-blocking writer, as diskFileSystemProvider.test.ts opens them, so
     /// the writer's open does not wait.
-    #[cfg(unix)]
     fn fifo_with_idle_ends(name: &str) -> (Resource, std::fs::File, std::fs::File) {
         use std::os::unix::fs::OpenOptionsExt;
         let dir = scratch(name);
@@ -678,7 +673,6 @@ mod tests {
     }
 
     /// diskFileSystemProvider.test.ts: readFile rejects named pipes without a writer.
-    #[cfg(unix)]
     #[test]
     fn fifo_read_fails_without_a_writer() {
         let dir = scratch("fifo-no-writer");
@@ -689,7 +683,6 @@ mod tests {
     }
 
     /// diskFileSystemProvider.test.ts: readFile reads named pipes once their writer provides data.
-    #[cfg(unix)]
     #[test]
     fn fifo_read_waits_for_the_writers_data() {
         use std::io::Write;
@@ -703,7 +696,6 @@ mod tests {
 
     /// diskFileSystemProvider.test.ts: readFile rejects named pipes whose writer closes without data, before and after
     /// the first read.
-    #[cfg(unix)]
     #[test]
     fn fifo_read_fails_when_the_writer_closes_without_data() {
         for close_before_read in [true, false] {
@@ -722,7 +714,6 @@ mod tests {
 
     /// diskFileSystemProvider.test.ts: readFile through the file service stops waiting for a named pipe when
     /// cancelled, and closes its end: without the idle reader, a write then fails with EPIPE.
-    #[cfg(unix)]
     #[test]
     fn fifo_read_stops_waiting_when_cancelled() {
         use std::io::Write;

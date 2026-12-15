@@ -5,7 +5,6 @@ https://crates.io/crates/onig)
 [![Documentation](https://docs.rs/onig/badge.svg)](
 https://docs.rs/onig)
 ![CI](https://github.com/rust-onig/rust-onig/workflows/CI/badge.svg)
-[![CI Windows](https://github.com/rust-onig/rust-onig/actions/workflows/ci-win.yml/badge.svg)](https://github.com/rust-onig/rust-onig/actions/workflows/ci-win.yml)
 [![dependency status](https://deps.rs/crate/onig/6.5.3/status.svg)](https://deps.rs/crate/onig/6.5.3)
 
 Rust bindings for the [Oniguruma regex library][Onig_wiki], a powerful and mature regular expression library with support for a wide range of character sets and language syntaxes. Oniguruma is written in C. This repository provides two crates: `onig-sys` which provides the raw Rust FFI bindings, and `onig`, which provides a safe Rust wrapper around them.
@@ -53,11 +52,6 @@ By default `rust-onig` will be statically linked to `libonig`. If you would rath
 
     $ RUSTONIG_DYNAMIC_LIBONIG=1 cargo build
 
-Or Windows:
-
-    > set RUSTONIG_DYNAMIC_LIBONIG=1
-    > cargo build
-
 ## Build errors caused by libclang/llvm
 
 By default `onig` uses `bindgen` to generate bindings for libonig. If you plan to only use the bundled version of libonig, you can make compilation faster and more reliable by disabling the default `generate` feature:
@@ -82,8 +76,7 @@ With all that combined, here's an example command to debug the pattern `a|b`:
 
 ## Supported Rust Versions
 
-Rust Onig supports Rust 1.70.0 or later (2021 edition) for Windows, Linux, and
-macOS. If the minimum supported rust version (MSRV) is changed then the minor
+Rust Onig supports Rust 1.70.0 or later (2021 edition) for Linux. If the minimum supported rust version (MSRV) is changed then the minor
 version number will be increased. That is v6.5.x should always compile
 with the same version of the compiler.
 

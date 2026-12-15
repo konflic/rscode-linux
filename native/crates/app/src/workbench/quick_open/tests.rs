@@ -44,7 +44,7 @@ fn reference_rows(workbench: &Workbench, _: &gpui::App) -> Vec<String> {
     rows
 }
 
-/// The reference (1.147.0 on the Studio) over port/fixtures/workspace, opened with docs/guide.md, driven through CDP:
+/// The reference (1.147.0) over port/fixtures/workspace, opened with docs/guide.md, driven through CDP:
 /// Cmd+P, the query typed, the rows read from the DOM.
 #[gpui::test]
 fn quick_open_shows_the_rows_of_the_reference(cx: &mut TestAppContext) {

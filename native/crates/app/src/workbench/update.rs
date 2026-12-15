@@ -21,15 +21,16 @@ impl Workbench {
         self.start_unattended_restart(window, cx);
         for id in ["update.check", "update.checkForUpdate"] {
             self.commands.register(id, |_, _, _, cx| {
-                crate::update::service(cx).update(cx, |service, cx| service.check_for_updates(true, cx));
+                crate::update::service(cx).update(cx, |service, cx| service.check_for_updates(cx));
                 Outcome::done()
             });
         }
-        self.commands.register("update.downloadNow", |_, _, _, cx| {
-            crate::update::service(cx).update(cx, |service, cx| service.download_update(true, cx));
+        self.commands.register("update.downloadNow", |workbench, _, window, cx| {
+            if let State::AvailableForDownload { update } = &workbench.update_state {
+                Self::confirm_deb_update(update.clone(), window, cx);
+            }
             Outcome::done()
         });
-        // The disabled menu items' commands, and applyUpdate, which does nothing on macOS.
         for id in ["update.checking", "update.downloading", "update.install", "update.installUpdate"] {
             self.commands.register(id, |_, _, _, _| Outcome::done());
         }
@@ -53,18 +54,35 @@ impl Workbench {
         }
     }
 
-    /// Hands `update.mode` and `update.releaseChannel` to the service on every render, as `onDidChangeConfiguration`
-    /// reconfigures upstream's; the service ignores an unchanged mode.
+    fn confirm_deb_update(update: crate::update::Update, window: &mut Window, cx: &mut Context<Self>) {
+        let message = format!("Install RSCode {} from konflic/rscode on GitHub?", update.product_version);
+        let reply = crate::dialog::show_message_box(window, crate::dialog::InTests::Refuse, PromptLevel::Info,
+            &message, Some("RSCode will verify the package and ask Ubuntu to install it. Save your work and restart the editor after installation."),
+            &["Download and Install", "Cancel"], None, cx);
+        let service = crate::update::service(cx);
+        cx.spawn(async move |_, cx| {
+            let approved = matches!(reply.await, Ok((0, _)));
+            let _ = service.update(cx, |service, cx| service.confirm_update(update, approved, cx));
+        }).detach();
+    }
+
     pub(super) fn sync_update_settings(&mut self, cx: &mut Context<Self>) {
         let mode = self.setting("update.mode");
-        let channel = self.setting("update.releaseChannel");
-        let service = crate::update::service(cx);
-        service.update(cx, |service, cx| service.reconfigure(mode.as_str().unwrap_or("default"), channel.as_str().unwrap_or("latest"), cx));
+        crate::update::service(cx).update(cx, |service, cx| service.reconfigure(mode.as_str().unwrap_or("manual"), cx));
     }
 
     /// `onUpdateStateChange`, then the title bar entry's `onStateChange`.
     pub(super) fn update_state_changed(&mut self, state: &State, window: &mut Window, cx: &mut Context<Self>) {
         self.update_state = state.clone();
+        match state {
+            State::AvailableForDownload { update } if window.is_window_active() => Self::confirm_deb_update(update.clone(), window, cx),
+            State::Downloaded { update } => {
+                let message = format!("RSCode {} was installed. Restart RSCode to use it.", update.product_version);
+                self.notify(crate::notifications::Notification::new(Severity::Info, message));
+            }
+            State::Idle { error: Some(error), .. } => self.notify_error(error.clone()),
+            _ => {}
+        }
         // Shown by the window that had the focus last.
         if let State::Idle { error: None, not_available: true } = state
             && window.is_window_active()
@@ -77,7 +95,7 @@ impl Workbench {
 
     /// `updateBadge` on the Manage item: 1 while an update waits, a progress badge while checking or downloading;
     /// its description joins the item's hover title. `UpdateGlobalActivityBadgeVisibleContext`: none while the title
-    /// bar entry shows beside the activity bar on top (macOS menus are native, so the menu bar counts as visible).
+    /// bar entry shows beside the activity bar on top.
     pub(super) fn update_badge(&self) -> Option<(Badge, String)> {
         if self.update_title_bar_entry_visible() && self.setting("workbench.activityBar.location") == "top" {
             return None;
@@ -133,8 +151,7 @@ impl Workbench {
     }
 }
 
-/// `quitAndInstall`: Restarting, then every window's shutdown; a veto puts Ready back. The helper starts when the
-/// app quits (`UpdateService::install_on_quit`).
+/// `quitAndInstall`: Restarting, then every window's shutdown; a veto puts Ready back.
 pub(super) fn quit_and_install(window: &mut Window, cx: &mut Context<Workbench>) {
     let service = crate::update::service(cx);
     if !service.update(cx, |service, cx| service.begin_restart(cx)) {

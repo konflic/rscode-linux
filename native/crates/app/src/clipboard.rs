@@ -81,47 +81,6 @@ pub fn distinct_parents(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.iter().filter(|path| !inside_another(path)).cloned().collect()
 }
 
-#[cfg(all(not(test), target_os = "macos"))]
-mod pasteboard {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardNameFind, NSPasteboardTypeString};
-    use objc2_foundation::{NSArray, NSData, NSString};
-
-    /// Electron's `writeBuffer`: the clipboard is cleared, then holds the data under the format as its type.
-    pub fn write_data(format: &str, data: &[u8], _cx: &gpui::App) {
-        let pasteboard = NSPasteboard::generalPasteboard();
-        pasteboard.clearContents();
-        pasteboard.setData_forType(Some(&NSData::with_bytes(data)), &NSString::from_str(format));
-    }
-
-    /// One more type beside what the clipboard holds.
-    pub fn add_data(format: &str, data: &[u8], _cx: &gpui::App) {
-        NSPasteboard::generalPasteboard().setData_forType(Some(&NSData::with_bytes(data)), &NSString::from_str(format));
-    }
-
-    pub fn read_data(format: &str, _cx: &gpui::App) -> Option<Vec<u8>> {
-        NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(format)).map(|data| data.to_vec())
-    }
-
-    pub fn has(format: &str, _cx: &gpui::App) -> bool {
-        let types = NSArray::from_retained_slice(&[NSString::from_str(format)]);
-        NSPasteboard::generalPasteboard().availableTypeFromArray(&types).is_some()
-    }
-
-    pub fn read_find_text() -> String {
-        // SAFETY: AppKit's constants are initialized before main.
-        let (find, string) = unsafe { (NSPasteboardNameFind, NSPasteboardTypeString) };
-        NSPasteboard::pasteboardWithName(find).stringForType(string).map(|text| text.to_string()).unwrap_or_default()
-    }
-
-    pub fn write_find_text(text: &str) {
-        // SAFETY: AppKit's constants are initialized before main.
-        let (find, string) = unsafe { (NSPasteboardNameFind, NSPasteboardTypeString) };
-        let pasteboard = NSPasteboard::pasteboardWithName(find);
-        pasteboard.clearContents();
-        pasteboard.setString_forType(&NSString::from_str(text), string);
-    }
-}
-
 /// Chromium's Linux clipboard (X11 and Ozone): each format is its own MIME type beside the text, here through GPUI's
 /// selection owner. The find text is macOS-only upstream too: clipboardService.ts reads and writes it only
 /// `if (isMacintosh)`.
@@ -141,40 +100,6 @@ mod pasteboard {
 
     pub fn read_data(format: &str, cx: &App) -> Option<Vec<u8>> {
         cx.read_clipboard_format(format)
-    }
-
-    pub fn has(format: &str, cx: &App) -> bool {
-        read_data(format, cx).is_some()
-    }
-
-    pub fn read_find_text() -> String {
-        String::new()
-    }
-
-    pub fn write_find_text(_text: &str) {}
-}
-
-/// Chromium's Windows clipboard: each format is the clipboard format registered under its name, through GPUI's
-/// clipboard. The find text is macOS-only upstream.
-#[cfg(all(not(test), target_os = "windows"))]
-mod pasteboard {
-    use gpui::App;
-
-    /// Electron's `writeBuffer`: the clipboard is emptied, then holds the data under the format.
-    pub fn write_data(format: &str, data: &[u8], cx: &App) {
-        cx.write_clipboard_format(format, data.to_vec(), false);
-    }
-
-    /// One more format beside the text the app just wrote.
-    pub fn add_data(format: &str, data: &[u8], cx: &App) {
-        cx.write_clipboard_format(format, data.to_vec(), true);
-    }
-
-    /// The data up to its first NUL: `GlobalSize` may round the block up.
-    pub fn read_data(format: &str, cx: &App) -> Option<Vec<u8>> {
-        let mut data = cx.read_clipboard_format(format)?;
-        data.truncate(data.iter().position(|byte| *byte == 0).unwrap_or(data.len()));
-        Some(data)
     }
 
     pub fn has(format: &str, cx: &App) -> bool {

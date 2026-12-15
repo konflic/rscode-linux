@@ -2,8 +2,6 @@
 //! share (search/node/ripgrepTextSearchEngine.ts).
 
 use std::io::{BufRead, BufReader, Read};
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -64,12 +62,8 @@ pub struct Finished {
 pub fn run(rg: &Path, args: &[String], cwd: &Path, cancellation: &Cancellation, count_symlink_loops: bool, on_line: &mut dyn FnMut(&str) -> bool) -> std::io::Result<Finished> {
     let mut command = Command::new(rg);
     // The search results and queries here are `/`-separated, as on macOS and Linux.
-    #[cfg(windows)]
-    command.args(["--path-separator", "/"]);
     command.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // CREATE_NO_WINDOW: rg.exe is a console program, each search would flash a console window on Windows.
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
     let mut child = command.spawn()?;
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
@@ -221,7 +215,7 @@ fn escape_aware_split(pattern: &str) -> Split {
 /// A folder with an `rg` script standing in for ripgrep: with `--follow` it prints `followed`, then more than
 /// `MAX_SYMLINK_LOOPS` loop errors, then hangs until killed; without it prints `unfollowed`. A `/bin/sh` script, so
 /// Unix only.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) fn rg_with_symlink_loops(name: &str, followed: &[String], unfollowed: &[String]) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let folder = std::env::temp_dir().join(format!("search-{name}-{}", std::process::id()));
@@ -242,7 +236,6 @@ pub(crate) fn rg_with_symlink_loops(name: &str, followed: &[String], unfollowed:
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn too_many_symlink_loops_kill_a_run_that_follows_them() {
         let folder = rg_with_symlink_loops("ripgrep-loops", &["a.txt".into()], &[]);

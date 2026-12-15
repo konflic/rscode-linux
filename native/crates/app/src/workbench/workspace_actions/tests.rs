@@ -201,7 +201,6 @@ fn open_folder_without_a_uri_picks_one_for_a_new_window(cx: &mut TestAppContext)
 /// windowsMainService.ts `onUNCHostNotAllowed`: the request waits for the host prompt (`doExtractPathsFromAPI` resolves
 /// every path first), then an allowed UNC folder opens as a folder with the command's own options, so a
 /// `forceReuseWindow` folder still replaces this window and takes all the files, a workspace file among them as a file.
-#[cfg(unix)]
 #[gpui::test]
 fn open_folder_on_an_allowed_unc_host_keeps_its_options(cx: &mut TestAppContext) {
     let (dir, workbench, cx) = workbench_with("unc", r#"{ "window.openFoldersInNewWindow": "on", "window.dialogStyle": "custom" }"#, cx);
@@ -228,7 +227,6 @@ fn open_folder_on_an_allowed_unc_host_keeps_its_options(cx: &mut TestAppContext)
 
 /// windowsMainService.ts `onUNCHostNotAllowed`: after Allow every path on the host is resolved again, so a folder among
 /// the files on the same host opens as a folder too (one prompt for the host).
-#[cfg(unix)]
 #[gpui::test]
 fn open_folder_with_two_folders_on_an_allowed_unc_host_opens_both_as_folders(cx: &mut TestAppContext) {
     let (dir, workbench, cx) = workbench_with("unc-two", r#"{ "window.dialogStyle": "custom" }"#, cx);

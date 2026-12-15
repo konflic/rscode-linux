@@ -32,29 +32,11 @@ pub struct HostColorScheme {
     pub high_contrast: bool,
 }
 
-/// Electron's `nativeTheme.shouldUseDarkColors` and `shouldUseHighContrastColors` on macOS.
-#[cfg(target_os = "macos")]
-pub fn host_color_scheme(_cx: &gpui::App) -> HostColorScheme {
-    let defaults = objc2_foundation::NSUserDefaults::standardUserDefaults();
-    let style = defaults.stringForKey(&objc2_foundation::NSString::from_str("AppleInterfaceStyle"));
-    let high_contrast = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
-    HostColorScheme { dark: style.is_some_and(|style| style.to_string() == "Dark"), high_contrast }
-}
-
 /// Electron on Linux: dark from the xdg-desktop-portal `color-scheme`, which GPUI reads and watches;
 /// `shouldUseHighContrastColors` is macOS and Windows only, so never high contrast.
-#[cfg(target_os = "linux")]
 pub fn host_color_scheme(cx: &gpui::App) -> HostColorScheme {
     let dark = matches!(cx.window_appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
     HostColorScheme { dark, high_contrast: false }
-}
-
-/// Electron on Windows: dark from the system's app theme, which GPUI reads and watches; high contrast from
-/// `SPI_GETHIGHCONTRAST`.
-#[cfg(target_os = "windows")]
-pub fn host_color_scheme(cx: &gpui::App) -> HostColorScheme {
-    let dark = matches!(cx.window_appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
-    HostColorScheme { dark, high_contrast: crate::power::high_contrast() }
 }
 
 pub fn logo_image(look: &str, dark: bool) -> std::sync::Arc<gpui::Image> {

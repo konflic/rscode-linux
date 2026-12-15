@@ -274,7 +274,6 @@ fn a_file_opens_in_the_window_whose_folder_holds_it(cx: &mut TestAppContext) {
 }
 
 /// Chromium keeps a Linux window's z-order level: the toggle sets `isWindowAlwaysOnTop` and toggles it back.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn always_on_top_toggles_the_context_key_on_linux(cx: &mut TestAppContext) {
     let (workbench, window) = empty_window(cx);
@@ -313,7 +312,6 @@ fn relaunching_the_last_window_does_not_quit_the_app(cx: &mut TestAppContext) {
             .collect()
     });
     assert_eq!(locations, [Some(dir.clone())]);
-    #[cfg(not(target_os = "macos"))]
     {
         let handle = cx.windows().into_iter().find_map(|handle| handle.downcast::<Workbench>()).unwrap();
         handle

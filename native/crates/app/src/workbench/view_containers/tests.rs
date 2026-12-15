@@ -301,34 +301,6 @@ fn an_extension_container_is_shown_from_the_command_palette(cx: &mut TestAppCont
     });
 }
 
-/// viewsService.ts names the view commands with `localize` ("Show {0}", "Toggle {0}", "Focus on {0} View") in
-/// `Categories.View`, and a focus command's category is its default container's localized title: an extension's
-/// containers and views read as the display language in the Command Palette.
-#[gpui::test]
-fn contributed_view_commands_follow_the_display_language(cx: &mut TestAppContext) {
-    let _pack = crate::nls::test_pack::set(serde_json::json!({
-        "vs/workbench/services/views/browser/viewsService": { "show view": "{0} anzeigen", "toggle view": "{0} umschalten", "focus view": "Fokus auf Ansicht \"{0}\"" },
-        "vs/platform/action/common/actionCommonCategories": { "view": "Ansicht" },
-        "vs/workbench/contrib/testing/browser/testing.contribution": { "test": "Tests" },
-    }));
-    let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
-    let theme = load_theme(&[scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap()], "Dark Modern").unwrap();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../port/fixtures/extensions/contributed-panes");
-    let extension = scan_extension(&fixture, false).unwrap();
-    let (workbench, cx) = cx.add_window_view(|_, cx| {
-        let mut workbench = Workbench::new(theme, app_root.clone(), None, Languages::new(&[]), crate::default_settings(), HostSync::new(std::sync::mpsc::channel().0), cx);
-        workbench.set_tree_views(std::slice::from_ref(&extension), cx);
-        workbench
-    });
-    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.action.showCommands", Vec::new(), window, cx)));
-    cx.run_until_parked();
-    // What `quick_input_view.rs` `quick_input_row` draws: each row's `item.label` verbatim, as the tests above read it.
-    let labels = workbench.read_with(cx, |workbench, _| workbench.quick_inputs.current().unwrap().rows.iter().map(|row| row.item.label.clone()).collect::<Vec<_>>());
-    for label in ["Ansicht: Port Panes anzeigen", "Ansicht: Port Panel umschalten", "Port Panes: Fokus auf Ansicht \"First\"", "Port Panel: Fokus auf Ansicht \"Panel First\"", "Tests: Fokus auf Ansicht \"Test Sample\""] {
-        assert_eq!(labels.iter().filter(|shown| *shown == label).count(), 1, "{label}: {labels:?}");
-    }
-}
-
 /// compositeBar.ts `CompositeDragAndDrop.drop` opens a container dropped on the panel focused (`openComposite(id, true)`):
 /// a contributed one on its first view, outlined over its message (treeView.ts `updateContentAreas`), Extensions on
 /// its search box.

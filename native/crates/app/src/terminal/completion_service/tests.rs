@@ -36,13 +36,10 @@ impl Fixture {
     fn file(&self, path: &str, executable: bool) -> &Self {
         let path = self.path(path);
         fs::write(&path, "").expect("create a fixture file");
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&path, fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 })).expect("set the fixture file mode");
         }
-        #[cfg(windows)]
-        let _ = executable;
         self
     }
 
@@ -236,7 +233,6 @@ fn absolute_paths_not_on_windows() {
 }
 
 // Case-insensitive APFS cannot hold both `FolderA` and `foldera`; the Windows variant is skipped as well.
-#[cfg(target_os = "linux")]
 #[test]
 fn case_sensitivity_should_resolve_correctly_on_unix() {
     let fx = Fixture::new("case");
@@ -383,7 +379,6 @@ fn cdpath_needs_the_setting_and_cd() {
 }
 
 // The gitbash path conversion suite is skipped: it is Windows only.
-#[cfg(unix)]
 #[test]
 fn symlinks_show_their_target() {
     use std::os::unix::fs::symlink;

@@ -617,7 +617,6 @@ mod tests {
 
     /// workspaceWatcher.ts `onDidWatchError`: a workspace folder the watcher refuses leaves the session running and
     /// reaches the workbench's `onDidWatchError`.
-    #[cfg(unix)]
     #[test]
     fn a_folder_that_cannot_be_watched_does_not_end_the_session() {
         use std::os::unix::fs::PermissionsExt;

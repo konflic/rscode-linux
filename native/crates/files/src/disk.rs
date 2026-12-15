@@ -5,7 +5,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-#[cfg(unix)]
 use crate::EXECUTABLE;
 use crate::{DIRECTORY, FILE, FileSystem, LOCKED, Resource, Result, SYMBOLIC_LINK, Stat};
 use crate::{FILE_EXISTS, FILE_IS_A_DIRECTORY, FILE_NOT_A_DIRECTORY, FILE_NOT_FOUND, NO_PERMISSIONS, UNAVAILABLE, UNKNOWN, provider_error};
@@ -82,7 +81,6 @@ pub fn stat_path(path: &Path) -> Result<Stat> {
     Ok(Stat { file_type, ctime: millis(metadata.created()), mtime: millis(metadata.modified()), size: metadata.len(), permissions })
 }
 
-#[cfg(unix)]
 fn permissions(metadata: &std::fs::Metadata) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt;
     let mode = metadata.permissions().mode();
@@ -96,18 +94,9 @@ fn permissions(metadata: &std::fs::Metadata) -> Option<u32> {
     permissions
 }
 
-/// libuv maps only the read-only attribute into `mode`, and Node's `S_IX*` are undefined on win32: never Executable.
-#[cfg(windows)]
-fn permissions(metadata: &std::fs::Metadata) -> Option<u32> {
-    write_locked(metadata).then_some(LOCKED)
-}
-
 /// diskFileSystemProvider.ts `stat`'s Locked: no owner write bit, on Windows the read-only attribute.
 pub fn write_locked(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(unix)]
     return std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o200 == 0;
-    #[cfg(windows)]
-    return metadata.permissions().readonly();
 }
 
 /// `writeFile`'s checks of the `create` and `overwrite` options.
@@ -167,18 +156,15 @@ fn copy_entry(source: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 fn symlink(link: &Path, _source: &Path, target: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(link, target)
 }
 
-#[cfg(unix)]
 const O_NONBLOCK: i32 = if cfg!(target_os = "linux") { 0o4000 } else { 0x4 };
 
 /// diskFileSystemProvider.ts `openFileForRead` and `NamedPipe.readAll`: opened non-blocking, so a pipe without a writer
 /// does not block the open; a read with the writer open but no data yet is waited on (10ms, doubling to 100ms) until
 /// `cancelled`. The end of the pipe before any data fails, as a pipe that never had a writer cannot be told apart.
-#[cfg(unix)]
 fn read_named_pipe(file: &Path, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
@@ -209,7 +195,6 @@ fn read_named_pipe(file: &Path, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>>
 /// diskFileSystemProvider.ts `openFileForWrite` and `NamedPipe.write`: opening a named pipe waits for a reader, so it
 /// opens non-blocking and fails at once without one; a full pipe is waited on (10ms, doubling to 100ms), never retried
 /// from the start, as data that reached the pipe cannot be taken back.
-#[cfg(unix)]
 fn write_named_pipe(file: &Path, content: &[u8]) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -236,15 +221,6 @@ fn write_named_pipe(file: &Path, content: &[u8]) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// Node's `fs.symlink` without a type on Windows: a directory link when the target is a directory.
-#[cfg(windows)]
-fn symlink(link: &Path, source: &Path, target: &Path) -> std::io::Result<()> {
-    match std::fs::metadata(source).is_ok_and(|metadata| metadata.is_dir()) {
-        true => std::os::windows::fs::symlink_dir(link, target),
-        false => std::os::windows::fs::symlink_file(link, target),
-    }
 }
 
 impl FileSystem for Disk {
@@ -275,12 +251,9 @@ impl FileSystem for Disk {
         if metadata.is_dir() {
             return Err(provider_error(FILE_IS_A_DIRECTORY, "File is a directory"));
         }
-        #[cfg(unix)]
         if std::os::unix::fs::FileTypeExt::is_fifo(&metadata.file_type()) {
             return read_named_pipe(file, cancelled);
         }
-        #[cfg(not(unix))]
-        let _ = cancelled;
         if !metadata.is_file() {
             return Err(provider_error(UNAVAILABLE, "File is not a regular file"));
         }
@@ -290,7 +263,6 @@ impl FileSystem for Disk {
     fn write_file(&mut self, resource: &Resource, content: &[u8], create: bool, overwrite: bool) -> Result<()> {
         let file = &path(resource)?;
         validate_write(file, create, overwrite)?;
-        #[cfg(unix)]
         if std::fs::metadata(file).is_ok_and(|metadata| std::os::unix::fs::FileTypeExt::is_fifo(&metadata.file_type())) {
             return write_named_pipe(file, content);
         }
@@ -309,8 +281,6 @@ impl FileSystem for Disk {
         if use_trash {
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "only macOS sets a delete method"))]
             let mut context = trash::TrashContext::default();
-            #[cfg(target_os = "macos")]
-            trash::macos::TrashContextExtMacos::set_delete_method(&mut context, trash::macos::DeleteMethod::NsFileManager);
             return context.delete(target).map_err(|err| provider_error(UNKNOWN, err.to_string()));
         }
         let is_dir = std::fs::symlink_metadata(target).is_ok_and(|metadata| metadata.is_dir());

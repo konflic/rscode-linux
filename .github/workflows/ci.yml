@@ -1,10 +1,6 @@
 name: CI
 
-# Repository checks, crate tests, SAFETY clippy checks, and smoke runs.
-# Pull requests run Linux x64 tests + clippy (and macOS when macOS-specific/build/Cargo files change);
-# push to main and workflow_dispatch run macOS + Linux x64 tests, clippy and smoke runs (CD).
-# A pull request that changes only documents runs `checks` alone (port/tools/ci-changes).
-# Outside CI: ui-pair, pixel-check and api-tests need the reference app and a GUI session (port/tools/studio --lane).
+# Linux checks, crate tests and a headless editor smoke test.
 on:
   push:
     branches: [main]
@@ -33,7 +29,6 @@ jobs:
     outputs:
       rust: ${{ steps.paths.outputs.rust }}
       deps: ${{ steps.paths.outputs.deps }}
-      macos: ${{ steps.paths.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +39,7 @@ jobs:
           if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
             git diff --name-only HEAD^1 HEAD | port/tools/ci-changes
           else
-            printf 'rust=true\ndeps=true\nmacos=true\n'
+            printf 'rust=true\ndeps=true\n'
           fi | tee -a "$GITHUB_OUTPUT"
 
   checks:
@@ -57,7 +52,6 @@ jobs:
         with:
           bun-version: 1.4.5
           no-cache: true
-      - run: bun port/tools/ledger-check.ts
       - run: bun test port/tools port/extensions
       - run: bun port/tools/docs-check.ts
       - if: needs.changes.outputs.deps == 'true'
@@ -94,32 +88,6 @@ jobs:
       - working-directory: native
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  # macOS clippy runs on main/dispatch and on PRs touching macOS-specific/Cargo/CI paths; smoke runs on main/dispatch only.
-  safety-macos:
-    name: SAFETY comments${{ github.event_name != 'pull_request' && ' and smoke' || '' }} (macos arm64)
-    needs: changes
-    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos == 'true')
-    runs-on: macos-26
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          upstream-mode: ${{ github.event_name == 'pull_request' && 'source' || 'full' }}
-          build-exthost: ${{ github.event_name != 'pull_request' }}
-          rust-cache-job: safety-smoke
-          save-rust-cache: true
-      - working-directory: native
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - id: build
-        if: github.event_name != 'pull_request' && !cancelled()
-        working-directory: native
-        run: cargo build -p app --locked
-      - if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build.outcome == 'success' }}
-        run: APP=native/target/debug/rscode VSCODE_GPUI_EXTENSIONS=$PWD/upstream/extensions port/tools/linux/smoke
-
-  # The app itself, which no test starts: a window, the extension host, git and emmet active, an edit saved to disk.
-  # Runs on main/dispatch (CD), not on pull requests; macOS's smoke run is in safety-macos.
   smoke:
     name: smoke (linux x64)
     needs: changes
@@ -152,21 +120,3 @@ jobs:
         working-directory: native
         # The dialog, keyboard and system-wide keybinding tests open X11 windows; GPUI's headless renderer uses Mesa's Vulkan.
         run: xvfb-run -a -s '-screen 0 1600x1000x24' cargo test --workspace --locked --no-fail-fast --lib --bins --tests
-
-  # Runs on main/dispatch and on PRs touching macOS-specific/Cargo/CI paths; keeps the 5-runner macOS pool uncontended.
-  # app's build.rs renders the Dock icons with Xcode 26's ictool.
-  test-macos:
-    name: test (macos arm64)
-    needs: changes
-    if: needs.changes.outputs.rust == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos == 'true')
-    runs-on: macos-26
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          rust-cache-job: test
-          build-exthost: false
-      - name: cargo test
-        working-directory: native
-        run: cargo test --workspace --locked --no-fail-fast --lib --bins --tests

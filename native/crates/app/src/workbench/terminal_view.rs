@@ -486,7 +486,6 @@ impl Workbench {
             None => Outcome::done(),
         });
         // terminal.clipboard.contribution.ts `pasteSelection`: Linux pastes the selection clipboard (Shift+Insert).
-        #[cfg(target_os = "linux")]
         self.commands.register("workbench.action.terminal.pasteSelection", |workbench, _, window, cx| {
             // An empty selection clipboard is the empty string, which `_paste` still pastes and focuses for.
             let Some(id) = workbench.terminal_view.active_instance_id() else { return Outcome::done() };
@@ -2202,13 +2201,7 @@ impl Workbench {
 
 /// The Linux selection clipboard's text, `None` when empty; other platforms have no selection clipboard.
 fn selection_clipboard_text(cx: &gpui::App) -> Option<String> {
-    #[cfg(target_os = "linux")]
     return cx.read_from_primary().and_then(|item| item.text()).filter(|text| !text.is_empty());
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = cx;
-        None
-    }
 }
 
 /// The profile's path, with its arguments when it has any (`_createProfileQuickPickItem`).
@@ -2245,4 +2238,3 @@ fn shrink_workspace_folder_cwd_pairs(pairs: Vec<WorkspaceFolderCwdPair>) -> Vec<
     let kept: std::collections::HashSet<usize> = chosen.into_values().collect();
     pairs.into_iter().enumerate().filter(|(index, _)| kept.contains(index)).map(|(_, pair)| pair).collect()
 }
-

@@ -1244,14 +1244,9 @@ pub(super) fn icon_at(chars: &[char]) -> Option<(String, usize)> {
 
 /// Chromium's `prefers-reduced-transparency: reduce`: the macOS Reduce Transparency setting, read on each call.
 fn system_reduces_transparency() -> bool {
-    #[cfg(target_os = "macos")]
-    return objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
     // shortcut: the Linux desktop's reduced transparency is not read; read it when a Linux user needs it.
-    #[cfg(target_os = "linux")]
     return false;
     // shortcut: Windows' transparency effects setting is not read; port/ledger.md M24 row app/src/workbench/accessibility.rs:531.
-    #[cfg(target_os = "windows")]
-    return false;
 }
 
 #[cfg(test)]

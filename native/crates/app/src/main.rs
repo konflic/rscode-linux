@@ -2,8 +2,6 @@
 //! Usage: rscode [folder or .code-workspace file [file]] [--theme <settings id>] [--user-data-dir <dir>] [--screenshot <png>]
 //! [--screenshot-keys "<keystroke> ..."] [--screenshot-input <steps>] [--node] [--export-default-keybindings [<folder>]]
 //!   [--extensionDevelopmentPath=<dir> [--extensionTestsPath=<path>]]: the app exits with the test runner's code.
-// A GUI binary as Electron's, so a start from Explorer opens no console; cli::route_stdio_to_console finds the terminal's.
-#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg_attr(not(test), expect(dead_code, reason = "the code action menu of milestone 13 is its first desktop caller"))]
 mod action_list;
@@ -19,8 +17,6 @@ mod bulk_edit_preview;
 mod clipboard;
 mod codicons;
 // wu's gpui_platform `current_headless_renderer` is Metal only, None elsewhere.
-#[cfg(all(test, target_os = "macos"))]
-mod corner_lab;
 #[cfg(test)]
 mod retained_check;
 mod command_palette;
@@ -110,7 +106,6 @@ mod ghost_text;
 mod language_detection;
 mod encoding_guess;
 mod settings_editor;
-#[cfg(unix)]
 mod shell_env;
 mod settings_import;
 mod smart_snippet_inserter;
@@ -134,17 +129,13 @@ mod variables;
 mod webview;
 use config::uri;
 mod user_data_profile;
-#[cfg(target_os = "windows")]
-mod win32;
 mod windows_state;
 mod workbench;
 mod workspace_trust;
-#[cfg(target_os = "linux")]
 mod x11;
 
 /// The display server GPUI's Linux platform picks before it connects: Wayland, then X11, else headless
 /// (gpui_platform_linux `current_platform` and `select_backend`), as gpui's `guess_compositor` did before gpui-fast dropped it.
-#[cfg(target_os = "linux")]
 pub(crate) fn guess_compositor() -> &'static str {
     let environment = gpui::GraphicalEnvironment::detect();
     let is_set = |value: &Option<std::ffi::OsString>| value.as_ref().is_some_and(|value| !value.is_empty());
@@ -174,7 +165,6 @@ use exthost::scan::{ScannedExtension, scan_builtin_extensions};
 use exthost::session::SessionPaths;
 use exthost::Runtime;
 use gpui::{App, Bounds, Keystroke, TitlebarOptions, Window, WindowBounds, WindowOptions, point, prelude::*, px, size};
-use gpui_platform::application;
 use serde_json::json;
 use anyhow::Context as _;
 use extension_host_start::{HostLaunch, HostProcess, HostStart};
@@ -184,15 +174,7 @@ use workbench::Workbench;
 
 fn main() -> anyhow::Result<()> {
     perf::mark("code/didStartMain");
-    // electron_main_win.cc: `base::RouteStdioToConsole` unless the CLI started the app with ELECTRON_NO_ATTACH_CONSOLE.
-    #[cfg(windows)]
-    if std::env::var_os("ELECTRON_RUN_AS_NODE").is_some() || std::env::var_os("ELECTRON_NO_ATTACH_CONSOLE").is_none() {
-        cli::route_stdio_to_console();
-    }
     let args: Vec<String> = std::env::args().collect();
-    if args.get(1).is_some_and(|arg| arg == update::install::APPLY_UPDATE) {
-        return update::install::apply_update(&args[2..]);
-    }
     let runtime = if args.iter().any(|arg| arg == "--node") { Runtime::Node } else { Runtime::Bun };
     let flag_value = |flag: &str| args.iter().position(|arg| arg == flag).and_then(|i| args.get(i + 1)).cloned();
     let user_data = match flag_value("--user-data-dir") {
@@ -203,9 +185,6 @@ fn main() -> anyhow::Result<()> {
     workbench::command_line::USER_DATA.set(user_data.clone()).expect("set once");
     // Packaged (product::BUNDLED_APP) the app files sit beside the binary's folder; run from the
     // checkout they are the VS Code tree (VSCODE_SRC, native/vscode_src.rs).
-    #[cfg(target_os = "macos")]
-    let bundled = std::env::current_exe()?.parent().and_then(|macos| macos.parent()).map(|contents| contents.join("Resources/app"));
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let bundled = std::env::current_exe()?.parent().map(|root| root.join("resources/app"));
     let bundled = bundled.filter(|app| app.join("product.json").is_file());
     // process.ts `cwd()`: cli.rs passes its folder in `VSCODE_CWD`, `open` starts the app in `/`.
@@ -257,21 +236,13 @@ fn main() -> anyhow::Result<()> {
     // An unbundled build gets no `open-url` event: `--open-url <url>` hands the url in.
     let open_url = flag_value("--open-url");
     let shell_env_error = apply_shell_env(args.iter().any(|arg| arg == "--force-disable-user-env"), &user_data);
-    #[cfg(target_os = "linux")]
     use_shared_memory_webview_frames();
     // main.ts: `--export-default-keybindings [folder]`, a folder relative to the working directory, else `<appRoot>/doc`.
     // keybindingsExport.contribution.ts ignores it on a stable build.
     let export_default_keybindings = (args.iter().any(|arg| arg == "--export-default-keybindings") && !product::is_stable()).then(|| {
         flag_value("--export-default-keybindings").filter(|folder| !folder.starts_with("--")).map_or_else(|| app_root.join("doc"), |folder| working_dir.join(folder))
     });
-    // Before any scan: the display language decides the manifests' messages.
     let home = home_dir().unwrap_or_default();
-    let locale = nls::user_locale(flag_value("--locale").as_deref(), &output::log_levels::argv_file(&home));
-    perf::mark("code/willGenerateNls");
-    let resolved = exthost::language_packs::resolve_nls(&user_data, &locale);
-    nls::init(&resolved);
-    exthost::language_packs::set_nls(&user_data, resolved);
-    perf::mark("code/didGenerateNls");
     perf::mark("code/willLoadExtensions");
     let builtins = scan_system_extensions(&app_root)?;
     perf::mark("code/didScanExtensions");
@@ -294,22 +265,20 @@ fn main() -> anyhow::Result<()> {
     let window_args = [args.as_slice(), &exthost::proposed_api::argv_json_arguments(&output::log_levels::argv_file(&home))].concat();
     let app = AppState { args: window_args, runtime, user_data, app_root, builtins, user_extensions_folder: extensions_folder, shared_storage };
     let startup = WindowRequest { workspace, files, development, host_debug: ExtensionHostDebug::from_args(&args), open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, profile: cli_profile, ..WindowRequest::default() };
-    let application = application();
+    let application = gpui::Application::with_platform(gpui_platform_linux::current_platform(false));
     // A click on the Dock icon without a window opens an empty one, as `app.on('activate')` does in app.ts.
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
             open_window_or_log(WindowRequest::default(), cx);
         }
     });
-    // app.ts `open-url` and `open-file`: the bundle's CFBundleURLTypes route `code-oss://` urls here, its
-    // CFBundleDocumentTypes the files and folders opened from Finder or dropped on the Dock as `file://` urls.
+    // Queue files and URLs until the first window can handle them.
     let (url_sender, mut urls) = futures::channel::mpsc::unbounded::<Vec<String>>();
     application.on_open_urls(move |opened| drop(url_sender.unbounded_send(opened)));
     let no_cli_paths = positional.is_empty() && parsed.strings("folder-uri").is_empty();
     application.run(move |cx: &mut App| {
         perf::mark("code/mainAppReady");
         workbench::accessibility::watch_assistive_apps(cx);
-        #[cfg(target_os = "linux")]
         webview::pump_gtk(cx);
         // app.ts `macOpenFiles`: AppKit sends the launch's documents before `applicationDidFinishLaunching:`; they take the
         // startup window's place and open from the task, as effects deferred from this callback never run.
@@ -489,7 +458,7 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
     let load_settings = |extensions: &[ScannedExtension]| {
         let described: Vec<(&str, &serde_json::Value)> = extensions.iter().map(|extension| (extension.id.as_str(), &*extension.description)).collect();
         let mut settings = Settings::load_with_profile(Registry::with_extensions(&described), user_data.join("User"), user_data_profile::user_files(&profile.current, &default_profile), workspace.clone());
-        settings.set_policy_values(policy::read_native_policies(&settings.registry, policy::BUNDLE_IDENTIFIER));
+        settings.set_policy_values(policy::read_native_policies(&settings.registry));
         settings
     };
     perf::mark("code/willInitWorkspaceService");
@@ -738,11 +707,7 @@ fn version_for_quality(quality: Option<&str>) -> String {
 
 /// The OS whose key conventions gpui-fast's keystroke parsing and printing take, before an `App` exists.
 fn host_os() -> gpui::OperatingSystem {
-    match () {
-        _ if cfg!(target_os = "macos") => gpui::OperatingSystem::Mac,
-        _ if cfg!(target_os = "windows") => gpui::OperatingSystem::Windows,
-        _ => gpui::OperatingSystem::Linux,
-    }
+    gpui::OperatingSystem::Linux
 }
 
 /// Wu's `Keystroke::parse`, which took `secondary-` as cmd on macOS and ctrl elsewhere.
@@ -931,7 +896,6 @@ fn configure_unc_access(user_data: &Path, extensions_folder: &Path) {
 
 /// main.ts `resolveShellEnv` merged into `process.env`: a Dock launch gets the login shell's PATH for the host,
 /// terminals and tasks. Runs before the host and the UI start.
-#[cfg(unix)]
 fn apply_shell_env(force_disable: bool, user_data: &Path) -> Option<String> {
     let env: std::collections::HashMap<String, String> = std::env::vars_os().filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?))).collect();
     let user_settings = Settings::load(Registry::with_extensions(&[]), user_data.join("User"), None);
@@ -956,19 +920,12 @@ fn apply_shell_env(force_disable: bool, user_data: &Path) -> Option<String> {
 /// view ask GDK for a GL context on that window, and GDK's `g_error` aborts the editor (rscode#327, #369, #494).
 /// Shared-memory frames are drawn with cairo, the surface `pump_gtk` reads back; the web process keeps its GPU.
 /// Set before GTK starts, unless the user set it.
-#[cfg(target_os = "linux")]
 fn use_shared_memory_webview_frames() {
     const FORCE_SHM: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
     if std::env::var_os(FORCE_SHM).is_none() {
         // SAFETY: as in `apply_shell_env`: the host and the UI start later; the `launch` thread reads no environment variable.
         unsafe { std::env::set_var(FORCE_SHM, "1") };
     }
-}
-
-/// shellEnv.ts `getResolvedShellEnv` skips Windows: the process environment stays as it is.
-#[cfg(windows)]
-fn apply_shell_env(_force_disable: bool, _user_data: &Path) -> Option<String> {
-    None
 }
 
 /// The built-in extensions: `VSCODE_GPUI_EXTENSIONS` (a checkout's set) or `<app root>/extensions`, then the dev

@@ -190,7 +190,6 @@ fn a_press_on_the_empty_title_bar_moves_the_window(cx: &mut TestAppContext) {
 
 /// Linux: a click on the bar that moves less than the drag threshold leaves the window where it is, so a double
 /// click reaches the bar; a later drag past it moves the window.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_click_on_the_title_bar_of_a_frameless_linux_window_within_the_drag_threshold_does_not_move_it(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-click", true, cx);
@@ -204,7 +203,6 @@ fn a_click_on_the_title_bar_of_a_frameless_linux_window_within_the_drag_threshol
 }
 
 /// Linux: a drag that leaves the bar before it passes the threshold still moves the window.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_fast_drag_off_the_title_bar_of_a_frameless_linux_window_moves_it(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-fast-drag", true, cx);
@@ -214,7 +212,6 @@ fn a_fast_drag_off_the_title_bar_of_a_frameless_linux_window_moves_it(cx: &mut T
 }
 
 /// Linux: a press released off the bar does not move the window on a later drag elsewhere.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_press_released_off_the_title_bar_ends_the_drag(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-release", true, cx);
@@ -226,7 +223,6 @@ fn a_press_released_off_the_title_bar_ends_the_drag(cx: &mut TestAppContext) {
 }
 
 /// Linux: a move without the left button down (released where the window did not see it) ends the drag.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_press_whose_button_was_released_unseen_ends_the_drag(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-lost-release", true, cx);
@@ -237,7 +233,6 @@ fn a_press_whose_button_was_released_unseen_ends_the_drag(cx: &mut TestAppContex
 }
 
 /// Linux: a double click on the bar of a frameless window maximizes it, and the drag after it does not move it.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_double_click_on_the_title_bar_of_a_frameless_linux_window_maximizes_it(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-zoom", true, cx);
@@ -248,7 +243,6 @@ fn a_double_click_on_the_title_bar_of_a_frameless_linux_window_maximizes_it(cx: 
 }
 
 /// Linux: a frameless window in full screen has no frame, so its title bar neither moves nor maximizes it.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn the_title_bar_of_a_full_screen_linux_window_does_not_drag(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-full-screen", true, cx);
@@ -263,7 +257,6 @@ fn the_title_bar_of_a_full_screen_linux_window_does_not_drag(cx: &mut TestAppCon
 }
 
 /// Linux: the desktop's title bar moves a server-decorated window; a drag on the workbench's bar does nothing.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn the_title_bar_of_a_server_decorated_linux_window_does_not_drag(cx: &mut TestAppContext) {
     let (bar, cx) = title_bar_drag_region("code-gpui-title-bar-native", false, cx);

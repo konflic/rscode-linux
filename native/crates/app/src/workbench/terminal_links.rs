@@ -362,7 +362,6 @@ mod tests {
     }
 
     /// `//var/...` is `/var/...` on macOS and Linux, and a path on UNC host `var` to the check.
-    #[cfg(unix)]
     #[test]
     fn a_file_on_a_refused_unc_host_is_not_probed() {
         let dir = std::env::temp_dir().join(format!("terminal-links-unc-{}", std::process::id()));

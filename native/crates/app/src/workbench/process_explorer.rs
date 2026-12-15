@@ -9,8 +9,6 @@ use gpui::{
     AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role,
     ScrollHandle, Size, Subscription, Task, TextRun, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowKind, WindowOptions, div, point, prelude::*, px, rgba, size,
 };
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSProcessInfo;
 use serde_json::{Value, json};
 use storage::Storage;
 
@@ -242,15 +240,6 @@ fn active_guide_nodes(rows: &[Row], active: &[RowId]) -> HashSet<RowId> {
 const SIGKILL: i32 = 9;
 
 /// nativeHostMainService.ts `killProcess`: `process.kill(pid, signal)`.
-#[cfg(windows)]
-fn kill(pid: u32, _signal: i32) {
-    if let Err(error) = crate::ps::kill(pid) {
-        eprintln!("[processExplorer] kill {pid}: {error}");
-    }
-}
-
-/// nativeHostMainService.ts `killProcess`: `process.kill(pid, signal)`.
-#[cfg(unix)]
 fn kill(pid: u32, signal: i32) {
     // SAFETY: kill takes a pid and a signal number; no pointers pass.
     if unsafe { libc::kill(pid as i32, signal) } != 0 {
@@ -303,14 +292,9 @@ impl ProcessExplorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let pid = std::process::id();
-        #[cfg(target_os = "macos")]
-        let total_memory = NSProcessInfo::processInfo().physicalMemory() as f64;
-        #[cfg(target_os = "linux")]
         // SAFETY: sysconf takes a name constant; no pointers pass.
         let total_memory = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) as f64 * libc::sysconf(libc::_SC_PAGESIZE) as f64 };
         // ps::list_processes reads each process's working set in bytes on Windows.
-        #[cfg(target_os = "windows")]
-        let total_memory = 0.;
         // `update`: `ps` runs off the main thread, the next run 1 s after the last one ended.
         let refresh = cx.spawn(async move |explorer, cx| {
             loop {
@@ -787,7 +771,7 @@ mod tests {
 
     fn tree() -> ProcessItem {
         let host = process(300, "/x/bun /app/out-exthost/bootstrap-exthost.js --skipWorkspaceStorageLock", 3., 10. * BYTES_PER_MB, vec![process(400, "node /x/server.js", 0., 0., vec![])]);
-        process(100, "/Applications/RSCode.app/Contents/MacOS/rscode", 12.5, 150.4 * BYTES_PER_MB, vec![process(200, "/bin/zsh -l", 0., 0., vec![]), host])
+        process(100, "/usr/lib/rscode/rscode", 12.5, 150.4 * BYTES_PER_MB, vec![process(200, "/bin/zsh -l", 0., 0., vec![]), host])
     }
 
     fn ids(rows: &[Row]) -> Vec<RowId> {

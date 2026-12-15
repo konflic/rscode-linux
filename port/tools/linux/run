@@ -1,22 +1,19 @@
 #!/bin/bash
-# Runs a command (bash -c) in the Linux build container, at the Studio mirror root this script lives in.
-# Called by port/tools/linux-build; on the Studio itself: port/tools/linux/run 'cd native && cargo gc check -p app'.
-# The image is built from Dockerfile beside this script and tagged by its hash; older tags are deleted.
-# Cargo's home (registry, git checkouts) and the Linux target dir are docker volumes, so the mirror's native/target is never touched.
+# Build locally with the checkout and any external VS Code source at their host paths.
 set -euo pipefail
+[[ $# == 1 ]] || { echo "usage: port/tools/linux-build '<command>'" >&2; exit 2; }
 cd "$(dirname "$0")/../../.."
 tag=$(shasum -a 256 port/tools/linux/Dockerfile | cut -c1-12)
 if ! docker image inspect "rscode-linux:$tag" >/dev/null 2>&1; then
   docker build -q -t "rscode-linux:$tag" port/tools/linux
-  docker images rscode-linux --format '{{.Tag}}' | { grep -vx "$tag" || true; } | xargs -I{} docker rmi -f rscode-linux:{}
 fi
-# The mirror and its upstream/ link's target (the Studio's reference checkout) sit at their Studio paths, so absolute
-# links such as out-exthost/node_modules resolve.
-ref=
-[[ ! -L upstream ]] || ref=$(readlink upstream)
-docker run --rm --init \
-  -v "$PWD:$PWD" -w "$PWD" \
-  ${ref:+-v "$ref:$ref:ro"} \
-  -v rscode-linux-cargo:/cargo -e CARGO_HOME=/cargo \
-  -v rscode-linux-target:/target -e CARGO_TARGET_DIR=/target \
+mounts=()
+source port/tools/vscode-src.sh
+if [[ $VSCODE_SRC != "$PWD/"* ]]; then
+  mounts+=(-v "$VSCODE_SRC:$VSCODE_SRC:ro")
+fi
+docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUSTUP_TOOLCHAIN=1.100.0 -e VSCODE_SRC \
+  -v "$PWD:$PWD" -w "$PWD" "${mounts[@]}" \
+  -e CARGO_HOME="$PWD/native/target/cargo-home" -e CARGO_TARGET_DIR="$PWD/native/target" \
+  -e ZIG_GLOBAL_CACHE_DIR="$PWD/native/target/zig-cache" \
   "rscode-linux:$tag" bash -c "$1"

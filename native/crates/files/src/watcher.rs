@@ -604,7 +604,6 @@ fn can_restart(error: &notify::Error) -> bool {
 /// watcher.ts `canRestart` `error.indexOf('EMFILE')`.
 fn is_out_of_handles(error: &notify::Error) -> bool {
     match &error.kind {
-        #[cfg(unix)]
         notify::ErrorKind::Io(error) => error.raw_os_error() == Some(libc::EMFILE),
         notify::ErrorKind::Generic(message) => message.contains("EMFILE"),
         _ => false,
@@ -749,7 +748,6 @@ mod tests {
     /// watch once the limit is reached. Run again inside a user namespace (`unshare -r`), whose
     /// `/proc/sys/user/max_inotify_watches` the test may lower without touching the machine's; skipped where
     /// unprivileged user namespaces are off.
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_folder_created_past_the_watch_limit_reaches_on_error() {
         in_a_user_namespace("a_folder_created_past_the_watch_limit_reaches_on_error_in_a_user_namespace");
@@ -757,7 +755,6 @@ mod tests {
 
     /// Runs the ignored test `name` of this module under `unshare -r`, whose `/proc/sys/user` inotify limits it may
     /// lower without touching the machine's; skipped where unprivileged user namespaces are off.
-    #[cfg(target_os = "linux")]
     fn in_a_user_namespace(name: &str) {
         if !std::process::Command::new("unshare").args(["-r", "true"]).status().is_ok_and(|status| status.success()) {
             return eprintln!("skipped: no unprivileged user namespace");
@@ -773,7 +770,6 @@ mod tests {
         assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}{}", String::from_utf8_lossy(&output.stderr));
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "run by a_folder_created_past_the_watch_limit_reaches_on_error inside a user namespace"]
     fn a_folder_created_past_the_watch_limit_reaches_on_error_in_a_user_namespace() {
@@ -848,7 +844,6 @@ mod tests {
 
     /// parcelWatcher.ts `startWatching`: a covered recursive watch that cannot be watched once the one covering it
     /// ends is `onUnexpectedError`, as at its first subscription.
-    #[cfg(unix)]
     #[test]
     fn a_covered_recursive_watch_that_fails_after_unwatch_reaches_on_error_as_unexpected() {
         use std::os::unix::fs::PermissionsExt;
@@ -943,7 +938,6 @@ mod tests {
 
     /// An error below a recursive watch asked for through a symlink is EUNKNOWN under either root: notify names the
     /// paths below the one it was given, `canonicalize` the realpath.
-    #[cfg(unix)]
     #[test]
     fn an_error_below_a_symlinked_recursive_root_reaches_on_error_as_unexpected() {
         let (sender, _receiver) = channel();
@@ -966,7 +960,6 @@ mod tests {
     /// parcelWatcher.ts `startWatching`: a recursive subscription that fails is `onUnexpectedError`, a flat one is
     /// only logged (nodejsWatcherLib.ts); a path `isPathValid` cannot stat (below a file, ENOTDIR, or below a folder
     /// without access, EACCES) or that is missing is only traced. Each is suspended (baseWatcher.ts `onDidWatchFail`).
-    #[cfg(unix)]
     #[test]
     fn a_recursive_watch_that_fails_reaches_on_error_as_unexpected() {
         use std::os::unix::fs::PermissionsExt;
@@ -996,7 +989,6 @@ mod tests {
 
     /// baseWatcher.ts `resumeWatchRequest`: a suspended recursive watch whose folder appears and cannot be watched
     /// is `onUnexpectedError`, as at its first subscription.
-    #[cfg(unix)]
     #[test]
     fn a_suspended_watch_that_fails_once_its_folder_appears_reaches_on_error_as_unexpected() {
         use std::os::unix::fs::PermissionsExt;
@@ -1024,7 +1016,6 @@ mod tests {
 
     /// baseWatcher.ts `onDidWatchFail`: a watch that fails on a folder that exists is suspended and watched again only
     /// once the folder is created again (`doMonitorWithNodeJS`: from not found to found), not while it stays.
-    #[cfg(unix)]
     #[test]
     fn a_watch_that_fails_on_an_existing_folder_resumes_once_the_folder_is_created_again() {
         use std::os::unix::fs::PermissionsExt;
@@ -1067,7 +1058,6 @@ mod tests {
         assert!(can_restart(&failed()));
         assert!(!can_restart(&failed().add_path(PathBuf::from("/a"))));
         assert!(!can_restart(&notify::Error::new(notify::ErrorKind::MaxFilesWatch)));
-        #[cfg(unix)]
         assert!(!can_restart(&notify::Error::io(std::io::Error::from_raw_os_error(libc::EMFILE))));
     }
 
@@ -1120,13 +1110,11 @@ mod tests {
     /// watcher.ts `init` disposes the failed watcher before it creates the next (`MutableDisposable.value`), so a
     /// restart works with room for one inotify instance. Run again inside a user namespace, where
     /// `/proc/sys/user/max_inotify_instances` may be lowered.
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_restart_releases_the_failed_backend_first() {
         in_a_user_namespace("a_restart_releases_the_failed_backend_first_in_a_user_namespace");
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "run by a_restart_releases_the_failed_backend_first inside a user namespace"]
     fn a_restart_releases_the_failed_backend_first_in_a_user_namespace() {
@@ -1155,7 +1143,6 @@ mod tests {
 
     /// watcher.ts `restart` watches every request again on a new backend, so a watch that failed on a folder that has
     /// become readable is watched again.
-    #[cfg(unix)]
     #[test]
     fn a_restart_watches_a_suspended_watch_again() {
         use std::os::unix::fs::PermissionsExt;
@@ -1184,7 +1171,6 @@ mod tests {
 
     /// watcher.ts `onError`: once `MAX_RESTARTS` are used up, an error no longer restarts the watcher, so a watch that
     /// failed on a folder that has become readable stays suspended.
-    #[cfg(unix)]
     #[test]
     fn a_watcher_that_gave_up_does_not_restart() {
         use std::os::unix::fs::PermissionsExt;
@@ -1215,7 +1201,6 @@ mod tests {
 
     /// Set by the test that runs the ignored one in a user namespace it made: run directly, also in a rootless
     /// container, it would lower that namespace's `/proc/sys/user/max_inotify_watches`.
-    #[cfg(target_os = "linux")]
     const UNSHARED: &str = "RSCODE_TEST_IN_NEW_USER_NAMESPACE";
 
     /// Cases from src/vs/platform/files/test/common/watcher.test.ts `EventCoalescer`.
@@ -1357,7 +1342,6 @@ mod tests {
     }
 
     /// A registered watch below a recursive watch that fails partway through notify's inotify walk keeps its events.
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_watch_below_a_failed_recursive_watch_keeps_its_events() {
         use std::os::unix::fs::PermissionsExt;

@@ -59,14 +59,6 @@ impl Workbench {
 }
 
 /// `IOSProperties` as Node's `os` gives them: type, arch and release.
-#[cfg(windows)]
-fn os_properties() -> (String, String, String) {
-    let machine = crate::diagnostics::machine();
-    (machine.os_type, machine.arch, machine.release)
-}
-
-/// `IOSProperties` as Node's `os` gives them: type, arch and release.
-#[cfg(unix)]
 fn os_properties() -> (String, String, String) {
     // SAFETY: uname fills the zeroed struct with NUL-terminated strings.
     let release = unsafe {

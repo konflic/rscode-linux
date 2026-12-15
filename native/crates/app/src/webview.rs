@@ -1,7 +1,4 @@
-//! platform/webview: the host page (src/vs/workbench/contrib/webview/browser/pre/index.html) and what the workbench
-//! answers it, shared by the native views: a WKWebView on macOS (`macos.rs`), a WebKitGTK view on Linux (`linux.rs`), a
-//! WebView2 on Windows (`windows.rs`). Each `Native` creates, places and focuses its view and hands requests and
-//! messages to `Resources`; everything else is here.
+//! Host WebKitGTK webviews in the workbench.
 
 use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
@@ -13,30 +10,9 @@ use sha2::{Digest, Sha256};
 
 use crate::theme::{Theme, ThemeKind};
 
-#[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "linux")]
 use linux::Native;
-#[cfg(target_os = "linux")]
 pub use linux::{ClipView, Retained, View, dispatch_page_keystroke, gpui_x_window, pump_gtk, place, supported};
-#[cfg(target_os = "macos")]
-use macos::Native;
-#[cfg(target_os = "macos")]
-pub use macos::{ClipView, Retained, View, place, supported};
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows::Native;
-#[cfg(target_os = "windows")]
-pub use windows::{ClipView, Retained, View, place, supported};
-
-/// A key the host page left unhandled (`did-keydown`), dispatched in GPUI.
-#[cfg(not(target_os = "linux"))]
-pub fn dispatch_page_keystroke(window: &mut gpui::Window, keystroke: gpui::Keystroke, cx: &mut gpui::App) {
-    window.dispatch_keystroke(keystroke, cx);
-}
 
 /// common/webview.ts `webviewRootResourceAuthority`.
 /// contextkeys.ts `IsEditContextSupportedContext`: whether pages have `EditContext`. WebView2 is Chromium, which has it
@@ -52,7 +28,6 @@ const MESSAGE_HANDLER: &str = "vscodeWebviewHost";
 /// WebKit blocks every http load in the https host page, loopback included, where Chromium lets loopback through (the
 /// Simple Browser's dev servers). With `http` registered secure, these content rules block the rest: http stays loopback
 /// only. A rule ends at `(:port)?/` so `http://localhost:1@evil.com/` (a user name) does not match. WebView2 is Chromium.
-#[cfg(not(target_os = "windows"))]
 const HTTP_LOOPBACK_ONLY_RULES: &str = r#"[
     { "trigger": { "url-filter": "^http:" }, "action": { "type": "block" } },
     { "trigger": { "url-filter": "^http://localhost(:[0-9]+)?/" }, "action": { "type": "ignore-previous-rules" } },
@@ -106,9 +81,6 @@ impl Webview {
     pub fn new_element(window: &mut gpui::Window, cx: &mut gpui::App, id: &str, origin: &str, extension_id: &str, pre_dir: PathBuf, roots: Vec<files::Resource>, events: UnboundedSender<WebviewEvent>) -> Self {
         let resources = Rc::new(Resources { id: id.to_string(), pre_dir, roots: RefCell::new(roots), events });
         let url = host_page_url(id, origin, extension_id);
-        #[cfg(target_os = "macos")]
-        let native = Native::element(window, cx, resources.clone(), url);
-        #[cfg(not(target_os = "macos"))]
         let native = {
             let _ = cx;
             Native::new(window, resources.clone(), url)
@@ -118,17 +90,11 @@ impl Webview {
 
     /// The element that shows a webview made by `new_element` on macOS.
     pub fn element(&self) -> Option<gpui::NativeView> {
-        #[cfg(target_os = "macos")]
-        return self.native.native_element();
-        #[cfg(not(target_os = "macos"))]
         None
     }
 
     /// The focus handle that gives an element's view the keyboard (`element`).
     pub fn focus_handle(&self, cx: &gpui::App) -> Option<gpui::FocusHandle> {
-        #[cfg(target_os = "macos")]
-        return self.native.focus_handle(cx);
-        #[cfg(not(target_os = "macos"))]
         {
             let _ = cx;
             None
@@ -175,9 +141,6 @@ impl Webview {
     /// runs its own command.
     pub fn edit_command(&mut self, command: &str) {
         self.native.take_keyboard();
-        #[cfg(target_os = "windows")]
-        self.send("execCommand", json!(command));
-        #[cfg(not(target_os = "windows"))]
         self.native.edit_command(command);
     }
 
@@ -289,7 +252,6 @@ impl Resources {
 }
 
 /// The standard reason phrase of a status `Resources::serve` answers with; 405 is the Linux proxy's other answer.
-#[cfg(not(target_os = "macos"))]
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
@@ -337,7 +299,7 @@ fn query_escape(value: &str) -> String {
 
 /// The lowercase host and the percent-decoded path and query of an `https` URL, as NSURL's `host`, `path` and `query`
 /// give them to macos.rs.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(test)]
 fn https_url_parts(url: &str) -> Option<(String, String, String)> {
     let rest = url.strip_prefix("https://")?;
     let rest = rest.split_once('#').map_or(rest, |(rest, _)| rest);
@@ -918,7 +880,6 @@ mod tests {
         std::fs::write(pre_dir.join("a..b.js"), "dots").unwrap();
         std::fs::write(root.join("a.png"), "inside").unwrap();
         std::fs::write(outside.join("secret"), "secret").unwrap();
-        #[cfg(unix)]
         std::os::unix::fs::symlink(outside.join("secret"), root.join("link")).unwrap();
         let (events, _receiver) = futures::channel::mpsc::unbounded();
         let resources = Resources { id: "1".into(), pre_dir, roots: RefCell::new(file_roots(std::slice::from_ref(&root))), events };
@@ -939,7 +900,6 @@ mod tests {
         assert_eq!(status(&resource_host, &format!("/{}/a.png", root_path.trim_start_matches('/'))), Some((200, "inside".into())));
         assert_eq!(status(&resource_host, &format!("/{}/../outside/secret", root_path.trim_start_matches('/'))).map(|(status, _)| status), Some(401));
         assert_eq!(status(&resource_host, &format!("/{}", outside.join("secret").to_string_lossy().replace('\\', "/").trim_start_matches('/'))).map(|(status, _)| status), Some(401));
-        #[cfg(unix)]
         assert_eq!(status(&resource_host, &format!("/{}/link", root_path.trim_start_matches('/'))).map(|(status, _)| status), Some(401), "a link out of the root resolves outside it");
         assert_eq!(status("example.com", "/a"), None, "another host goes to the network");
         std::fs::remove_dir_all(&dir).unwrap();

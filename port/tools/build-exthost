@@ -12,16 +12,23 @@ process.chdir(join(import.meta.dir, '../..'));
 const build = 'out-exthost/build';
 rmSync('out-exthost', { recursive: true, force: true });
 mkdirSync(build, { recursive: true });
-// `cp -c` clones on APFS; GNU cp has no -c.
-await $`cp ${process.platform === 'darwin' ? '-cR' : '-R'} ${join(vscodeSrc, 'src')} ${build}/src`;
+await $`cp -R ${join(vscodeSrc, 'src')} ${build}/src`;
 for (const patch of [...new Glob('port/patches/src-*.patch').scanSync()].sort()) {
 	await $`patch -s -p1 -d ${build} -i ${resolve(patch)}`;
 }
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
-// `release` is the port's build number (port/notes.md "Update feed"): the extension host keeps VS Code's product.
 const { release: _release, ...portProduct } = readJson('port/product.json');
 const product = { ...readJson(join(vscodeSrc, 'product.json')), ...portProduct };
+delete product.agentsTelemetryAppName;
+delete product.updateUrl;
+delete product.releaseNotesUrl;
+delete product.defaultChatAgent;
+delete product.voiceWsUrl;
+delete product.builtInExtensionsEnabledWithAutoUpdates;
+for (const key of Object.keys(product)) {
+	if (/^(win32|darwin)/.test(key)) delete product[key];
+}
 const meta = join(build, 'src/bootstrap-meta.ts');
 let source = readFileSync(meta, 'utf8');
 for (const [marker, value] of [['BUILD_INSERT_PRODUCT_CONFIGURATION', product], ['BUILD_INSERT_PACKAGE_CONFIGURATION', readJson(join(vscodeSrc, 'package.json'))]]) {
@@ -34,14 +41,12 @@ for (const [marker, value] of [['BUILD_INSERT_PRODUCT_CONFIGURATION', product], 
 writeFileSync(meta, source);
 
 // The bundle keeps its packages external; Node and Bun resolve them from out-exthost/node_modules.
-// A junction on Windows: a directory symlink there needs Developer Mode or an administrator; elsewhere the type is ignored.
-symlinkSync(join(vscodeSrc, 'node_modules'), 'out-exthost/node_modules', 'junction');
+symlinkSync(join(vscodeSrc, 'node_modules'), 'out-exthost/node_modules');
 // The host loads AMD modules (iconv-lite-umd, jschardet) from node_modules beside out-exthost (network.ts
-// `nodeModulesPath`), where package-app puts them in the app. A real folder there (a Studio mirror's install from
-// before the split, milestone 22) stays.
+// Keep an existing node_modules directory intact.
 if (!lstatSync('node_modules', { throwIfNoEntry: false })?.isDirectory()) {
 	rmSync('node_modules', { force: true });
-	symlinkSync(join(vscodeSrc, 'node_modules'), 'node_modules', 'junction');
+	symlinkSync(join(vscodeSrc, 'node_modules'), 'node_modules');
 }
 // Bun's ESM imports of `fs` do not see uncFsGuard.ts's wrappers (port/patches/src-uncFsGuard.patch), so the bundle's
 // `fs` and `fs/promises` imports resolve to a module that loads the guard and re-exports the wrapped functions.

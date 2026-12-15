@@ -121,13 +121,11 @@ fn dont_show_again_closes_the_warning_and_is_kept_for_the_workspace(cx: &mut Tes
 }
 
 /// Set by the test that runs the ignored one in a user namespace it made (files' watcher tests use the same marker).
-#[cfg(target_os = "linux")]
 const UNSHARED: &str = "RSCODE_TEST_IN_NEW_USER_NAMESPACE";
 
 /// The workspace watch meets the watch limit for real at startup: the error `Watcher::watch` returns reaches the
 /// window, which prompts once main.rs has restored the workspace storage. Linux: in a user namespace whose
 /// `max_inotify_watches` is 0 (the host's limit is untouched).
-#[cfg(target_os = "linux")]
 #[test]
 fn a_watch_that_failed_at_startup_prompts() {
     if !std::process::Command::new("unshare").args(["-r", "true"]).status().is_ok_and(|status| status.success()) {
@@ -139,7 +137,6 @@ fn a_watch_that_failed_at_startup_prompts() {
     assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}{}", String::from_utf8_lossy(&output.stderr));
 }
 
-#[cfg(target_os = "linux")]
 #[gpui::test]
 #[ignore = "run by a_watch_that_failed_at_startup_prompts inside a user namespace"]
 fn a_watch_that_failed_at_startup_prompts_in_a_user_namespace(cx: &mut TestAppContext) {

@@ -16,12 +16,6 @@ use gpui::{
     Action, AnyWindowHandle, App, Bounds, Context, Div, InteractiveElement, IntoElement, KeyBinding, KeyBindingContextPredicate, Menu, MenuItem, MouseButton, OsAction, ParentElement, Pixels, Rgba, SharedString, Styled, SystemMenuType, Window, WindowControlArea, actions, div, px,
 };
 use gpui::prelude::{FluentBuilder, StatefulInteractiveElement};
-#[cfg(target_os = "macos")]
-use objc2::{MainThreadMarker, sel};
-#[cfg(target_os = "macos")]
-use objc2_app_kit::{NSApplication, NSMenuItem};
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSString;
 use serde_json::{Value, json};
 
 use super::{Workbench, output_view};
@@ -111,14 +105,6 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    #[cfg(target_os = "macos")]
-    cx.set_dock_menu(dock_menu());
-}
-
-/// menubar.ts `install`: the Dock menu's one item, New Window, opens an empty window.
-#[cfg(target_os = "macos")]
-fn dock_menu() -> Vec<MenuItem> {
-    vec![MenuItem::action(native_label(&main_label("miNewWindow", "New &&Window")), RunMenuCommand { id: "workbench.action.newWindow".into() })]
 }
 
 /// The window menu actions go to: the active workbench or editor window, else the frontmost workbench window, else
@@ -213,8 +199,6 @@ impl Workbench {
         cx.bind_keys(key_equivalents);
         cx.set_menus(menus);
         // AppKit retitles the app menu's first "Preferences" item to "Settings…" on a later main-queue turn.
-        #[cfg(target_os = "macos")]
-        cx.spawn(async |_, _| fix_up_app_kit_menus()).detach();
         self.installed_menubar = Some(menubar);
     }
 
@@ -623,39 +607,4 @@ fn action_item<A: Action + Clone>(label: String, action: A, os_action: Option<Os
         Some(os_action) => MenuItem::os_action(label, action, os_action),
         None => MenuItem::action(label, action),
     }
-}
-
-/// What GPUI's menus cannot express, set on the AppKit menus gpui_platform_macos `create_menu_bar` built.
-#[cfg(target_os = "macos")]
-fn fix_up_app_kit_menus() {
-    // Test threads have no AppKit menus.
-    let Some(mtm) = MainThreadMarker::new() else { return };
-    let app = NSApplication::sharedApplication(mtm);
-    let preferences = app.mainMenu().and_then(|menu| menu.itemAtIndex(0)).and_then(|item| item.submenu()).and_then(|menu| menu.itemAtIndex(0));
-    if let Some(item) = preferences
-        && item.submenu().is_some()
-    {
-        item.setTitle(&NSString::from_str(&native_label(&main_label("miPreferences", "&&Preferences"))));
-    }
-    // Electron's `role: 'window'`; gpui_platform_macos makes only a menu titled "Window" the windows menu.
-    let title = NSString::from_str(&main_label("mWindow", "Window"));
-    let Some(window_menu) = app.mainMenu().and_then(|menu| menu.itemWithTitle(&title)).and_then(|item| item.submenu()) else { return };
-    if app.windowsMenu().as_ref() != Some(&window_menu) {
-        app.setWindowsMenu(Some(&window_menu));
-        // Set once the menu is in the menu bar, AppKit lists only the windows ordered in after it.
-        for window in app.windows() {
-            if window.isVisible() && !window.isExcludedFromWindowsMenu() {
-                app.addWindowsItem_title_filename(&window, &window.title(), false);
-            }
-        }
-    }
-    // menubar.ts `setMacWindowMenu` roles. AppKit adds its Move & Resize and tiling items after `performZoom:`.
-    // SAFETY: each `action` is a selector NSWindow or NSApplication answers; `mtm` proves the main thread.
-    let item = |title: &str, action, key: &str| unsafe {
-        NSMenuItem::initWithTitle_action_keyEquivalent(mtm.alloc(), &NSString::from_str(title), Some(action), &NSString::from_str(key))
-    };
-    window_menu.insertItem_atIndex(&item(&main_label("mMinimize", "Minimize"), sel!(performMiniaturize:), "m"), 0);
-    window_menu.insertItem_atIndex(&item(&main_label("mZoom", "Zoom"), sel!(performZoom:), ""), 1);
-    window_menu.addItem(&NSMenuItem::separatorItem(mtm));
-    window_menu.addItem(&item(&main_label("mBringToFront", "Bring All to Front"), sel!(arrangeInFront:), ""));
 }

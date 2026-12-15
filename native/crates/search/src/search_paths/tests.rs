@@ -150,7 +150,6 @@ fn relative_includes_with_ambiguous_root_folders() {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "skipped on Windows as in queryBuilder.test.ts")]
 fn includes_with_tilde() {
     let a = global("a");
     assert_parses(

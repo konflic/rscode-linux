@@ -1,30 +1,15 @@
 //! node-pty's unix `spawn` (pty.cc `PtyFork`): the shell runs in a new session whose controlling terminal is a fresh
 //! PTY; its output is read on a thread and its exit is waited for on another.
 
-#[cfg(unix)]
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
-use std::ffi::CStr;
-#[cfg(unix)]
 use std::fs::File;
-#[cfg(unix)]
 use std::io::{self, Read, Write};
-#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
-#[cfg(unix)]
 use std::path::Path;
-#[cfg(unix)]
 use std::process::{Command, Stdio};
 
-#[cfg(unix)]
 use futures::channel::mpsc::UnboundedSender;
-
-#[cfg(windows)]
-mod conpty;
-#[cfg(windows)]
-pub use conpty::Pty;
 
 pub enum PtyEvent {
     Data(Vec<u8>),
@@ -32,13 +17,11 @@ pub enum PtyEvent {
     Exit(Option<i32>),
 }
 
-#[cfg(unix)]
 pub struct Pty {
     master: File,
     pub pid: i32,
 }
 
-#[cfg(unix)]
 impl Pty {
     pub fn spawn(executable: &Path, args: &[String], cwd: &Path, env: &HashMap<String, String>, cols: u16, rows: u16, _conpty_inherit_cursor: bool, events: UnboundedSender<PtyEvent>) -> io::Result<Pty> {
         let (master, slave) = open_pty(cols, rows)?;
@@ -108,24 +91,12 @@ impl Pty {
         unsafe { libc::kill(self.pid, signal) };
     }
 
-    /// childProcessMonitor.ts `hasChildProcesses` (`ignoreProcessNames` is empty): the shell has a child process,
-    /// in the foreground or a background job.
-    #[cfg(target_os = "macos")]
-    pub fn has_child_processes(&self) -> bool {
-        let mut children = [0 as libc::pid_t; 16];
-        let size = std::mem::size_of_val(&children) as i32;
-        // SAFETY: `children` is writable for `size` bytes.
-        unsafe { libc::proc_listchildpids(self.pid, children.as_mut_ptr().cast(), size) > 0 }
-    }
-
     /// childProcessMonitor.ts `hasChildProcesses`: the shell has a child process, in the foreground or a background job.
-    #[cfg(target_os = "linux")]
     pub fn has_child_processes(&self) -> bool {
         std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", self.pid)).is_ok_and(|children| !children.trim().is_empty())
     }
 
     /// node-pty `process` (pty.cc `pty_getproc` on Linux): the first argument of the foreground process group leader.
-    #[cfg(target_os = "linux")]
     pub fn foreground_process(&self) -> Option<String> {
         // SAFETY: the master fd is open while `self` lives.
         let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
@@ -137,58 +108,19 @@ impl Pty {
         Some(String::from_utf8_lossy(name).into_owned())
     }
 
-    /// node-pty `process` (pty.cc `pty_getproc`): the name of the terminal's foreground process group leader.
-    #[cfg(target_os = "macos")]
-    pub fn foreground_process(&self) -> Option<String> {
-        // SAFETY: the master fd is open while `self` lives.
-        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
-        if group <= 0 {
-            return None;
-        }
-        // SAFETY: proc_bsdinfo is integers and byte arrays, valid when zeroed.
-        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-        let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
-        // SAFETY: `info` is writable for `size` bytes.
-        let read = unsafe { libc::proc_pidinfo(group, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
-        if read != size {
-            return None;
-        }
-        // SAFETY: the kernel NUL-terminates `pbi_comm` (proc_pidbsdinfo), and `read == size` says it filled `info`.
-        let name = unsafe { CStr::from_ptr(info.pbi_comm.as_ptr()) };
-        Some(name.to_string_lossy().into_owned())
-    }
-
     /// The current directory of the shell (terminalProcess.ts `getCwd`, which reads `/proc/<pid>/cwd` on Linux).
-    #[cfg(target_os = "linux")]
     pub fn cwd(&self) -> Option<String> {
         std::fs::read_link(format!("/proc/{}/cwd", self.pid)).ok().map(|path| path.to_string_lossy().into_owned())
     }
 
-    /// The current directory of the shell (terminalProcess.ts `getCwd`, which asks `lsof` on macOS).
-    #[cfg(target_os = "macos")]
-    pub fn cwd(&self) -> Option<String> {
-        // SAFETY: proc_vnodepathinfo is integers and byte arrays, valid when zeroed.
-        let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
-        let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as i32;
-        // SAFETY: `info` is writable for `size` bytes.
-        let read = unsafe { libc::proc_pidinfo(self.pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size) };
-        if read != size {
-            return None;
-        }
-        // SAFETY: `vip_path` is MAXPATHLEN bytes, zeroed above, which the kernel filled with a NUL-terminated path.
-        let path = unsafe { CStr::from_ptr(info.pvi_cdir.vip_path.as_ptr().cast()) };
-        Some(path.to_string_lossy().into_owned())
-    }
 }
 
-#[cfg(unix)]
 impl Drop for Pty {
     fn drop(&mut self) {
         self.kill(libc::SIGHUP);
     }
 }
 
-#[cfg(unix)]
 fn open_pty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
     let (mut master, mut slave) = (0, 0);
     let mut size = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
@@ -216,7 +148,7 @@ fn open_pty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
 
 /// node-pty windowsPtyAgent.ts `argsToCommandLine`: the file and its arguments quoted as the MSVC runtime parses
 /// a command line.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn args_to_command_line(file: &str, args: &[String]) -> String {
     let mut result = String::new();
     for (index, arg) in std::iter::once(file).chain(args.iter().map(String::as_str)).enumerate() {

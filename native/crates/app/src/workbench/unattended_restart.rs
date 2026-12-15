@@ -523,45 +523,6 @@ mod tests {
         assert_eq!(cx.update(|_, cx| floating_window_blocker(cx)), Some(("workbench.floatingWindowNotRestorable", None)));
     }
 
-    /// The host feeds the lock to the scheduler and runs its first evaluation, which keeps the machine awake while
-    /// every window could be restored and no native dialog shows; the unlock lets it sleep again.
-    #[gpui::test]
-    #[cfg(target_os = "macos")]
-    fn a_locked_screen_keeps_the_machine_awake_until_it_is_unlocked(cx: &mut gpui::TestAppContext) {
-        let (workbench, cx) = workbench(cx);
-        let update = crate::update::Update { version: "bbbb".into(), product_version: "1.148.0".into(), timestamp: 2, url: "https://example.com/a.zip".into(), sha256hash: "ab".repeat(32) };
-        workbench.update_in(cx, |workbench, window, cx| {
-            let dir = std::env::temp_dir().join(format!("rscode-unattended-restart-host-{}", std::process::id()));
-            let shared_storage = std::sync::Arc::new(std::sync::Mutex::new(storage::Storage::in_memory()));
-            cx.set_global(crate::AppState { args: vec!["rscode".into()], runtime: exthost::Runtime::Bun, user_data: dir.clone(), app_root: dir.clone(), builtins: Vec::new(), user_extensions_folder: dir.join("extensions"), shared_storage });
-            workbench.restored_at = Some(Instant::now() - 2 * EVENTUALLY);
-            workbench.settings.lock().unwrap().update_value("update.restartWhenIdle", Some(&serde_json::json!(true)), config::service::Target::User, None, &[]).unwrap();
-            workbench.register_update_actions(window, cx);
-            crate::update::service(cx).update(cx, |service, cx| service.set_state_for_tests(State::Ready { update, app: "/tmp/RSCode.app".into() }, cx));
-        });
-        let host = cx.update(|_, cx| cx.global::<GlobalUnattendedRestart>().0.clone());
-        let keeps_awake = |cx: &mut gpui::VisualTestContext| host.read_with(cx, |host, _| host.keep_awake.is_some());
-        host.update(cx, |host, cx| host.power_event("$onDidLockScreen", &[], cx));
-        cx.run_until_parked();
-        assert!(keeps_awake(cx));
-        host.update(cx, |host, cx| host.power_event("$onDidUnlockScreen", &[], cx));
-        assert!(!keeps_awake(cx));
-
-        // unattendedRestartScheduler.ts `app.dialogOpen`: a file panel showing blocks until it is answered.
-        let picked = cx.update(|_, cx| crate::file_dialog::show_save_dialog(crate::file_dialog::FileDialog::default(), cx));
-        cx.run_until_parked();
-        host.update(cx, |host, cx| host.power_event("$onDidLockScreen", &[], cx));
-        cx.run_until_parked();
-        assert!(!keeps_awake(cx));
-        host.update(cx, |host, cx| host.power_event("$onDidUnlockScreen", &[], cx));
-        cx.simulate_new_path_selection(|_| None);
-        cx.run_until_parked();
-        drop(picked);
-        host.update(cx, |host, cx| host.power_event("$onDidLockScreen", &[], cx));
-        cx.run_until_parked();
-        assert!(keeps_awake(cx));
-    }
-
     #[gpui::test]
     fn windows_that_do_not_come_back_as_they_are_block(cx: &mut gpui::TestAppContext) {
         let (workbench, cx) = workbench(cx);

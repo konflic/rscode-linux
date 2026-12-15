@@ -321,12 +321,9 @@ fn kb_macros_become_shortcuts_or_unbound() {
 }
 
 #[test]
-fn spans_render_as_on_macos() {
-    let line = "press <span class=\"mac-only windows-only\">any of `` ⇧↓ ``. Also</span> <span class=\"shortcut mac-only\">`⇧⌥`</span><span class=\"shortcut windows-only linux-only\">`Shift+Alt`</span> while";
-    assert_eq!(expand_spans(line, "⌥"), "press any of `` ⇧↓ ``. Also `⇧⌥` while");
-    let modifier = "with <span class=\"shortcut\"><span class=\"multi-cursor-modifier\"></span>+Click</span> to";
-    assert_eq!(expand_spans(modifier, "⌥"), "with `` ⌥+Click `` to");
-    assert_eq!(expand_spans("a <span class=\"linux-only\">b</span>c", "⌥"), "a c");
+fn spans_render_linux_shortcuts() {
+    let modifier = r#"with <span class="shortcut"><span class="multi-cursor-modifier"></span>+Click</span> to"#;
+    assert_eq!(expand_spans(modifier, "Alt"), "with `` Alt+Click `` to");
 }
 
 #[test]

@@ -208,8 +208,7 @@ impl Workbench {
         3. * font_size
     }
 
-    /// The page's markdown after `expandMacros` and the platform's spans (`.mac-only` and the others,
-    /// `multiCursorModifier`), as the reference draws it on macOS.
+    /// The page's markdown after `expandMacros` and keyboard shortcuts.
     /// `decorateContent` resolves the shortcuts once, in the context of the moment, and again when the keybindings
     /// change: the labels do not follow the focus.
     fn playground_markdown(&self, window: &Window) -> Vec<Block> {
@@ -224,8 +223,8 @@ impl Workbench {
         let text = &expanded.as_ref().expect("set above").1;
         // walkThroughPart.ts `multiCursorModifier`: `UILabelProvider.modifierLabels[OS]` of the add-cursor modifier.
         let modifier = match self.setting(MULTI_CURSOR_MODIFIER.key) == json!("ctrlCmd") {
-            true => "\u{2318}",
-            false => "\u{2325}",
+            true => "Ctrl",
+            false => "Alt",
         };
         parse(&expand_spans(text, modifier))
     }
@@ -572,8 +571,7 @@ fn expand_macros(text: &str, label: impl Fn(&str) -> Option<String>) -> String {
     expanded
 }
 
-/// The page's `<span class="...">`s as walkThroughPart.css draws them on macOS: `.windows-only` and `.linux-only`
-/// without `.mac-only` hidden, `.multi-cursor-modifier` filled with `modifier`, `.shortcut` as a code span.
+/// Expand the modifier and shortcut spans in the English walkthrough.
 fn expand_spans(text: &str, modifier: &str) -> String {
     const OPEN: &str = "<span class=\"";
     const CLOSE: &str = "</span>";
@@ -598,10 +596,6 @@ fn expand_spans(text: &str, modifier: &str) -> String {
                 let Some((content_start, classes)) = open.pop() else { continue };
                 let content = expanded.split_off(content_start);
                 let classes: Vec<&str> = classes.split_whitespace().collect();
-                let other_platform = classes.iter().any(|class| matches!(*class, "windows-only" | "linux-only"));
-                if other_platform && !classes.contains(&"mac-only") {
-                    continue;
-                }
                 let content = if classes.contains(&"multi-cursor-modifier") { modifier.to_owned() } else { content };
                 match classes.contains(&"shortcut") && !content.starts_with('`') {
                     true => expanded.push_str(&format!("`` {content} ``")),

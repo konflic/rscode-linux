@@ -90,7 +90,6 @@ mod extension_editor;
 mod extension_features;
 mod extensions_list_view;
 mod workspace_recommendations;
-pub(crate) mod localization;
 pub(crate) mod extensions_view;
 mod bulk_undo;
 mod file_compare;
@@ -104,7 +103,6 @@ mod auto_save;
 pub(crate) mod host;
 mod power;
 pub(crate) mod command_line;
-#[cfg(unix)]
 mod shell_command;
 mod relauncher;
 pub(crate) mod title_bar_style;
@@ -1191,7 +1189,6 @@ impl Workbench {
         workbench.register_workspace_commands();
         workbench.register_workspace_editing_commands();
         workbench.register_dialog_commands();
-        #[cfg(unix)]
         workbench.register_shell_command_commands();
         workbench.register_lifecycle_commands();
         workbench.register_banner_commands();
@@ -1202,7 +1199,6 @@ impl Workbench {
         workbench.register_part_navigation_commands();
         workbench.register_move_view_actions();
         workbench.register_workspace_recommendations_commands();
-        workbench.register_localization_commands();
         workbench.register_new_file_commands();
         workbench.register_welcome_page_commands();
         workbench.register_playground_commands();
@@ -2457,14 +2453,6 @@ fn show_command_center_context_menu(workbench: &mut Workbench, event: &MouseDown
     workbench.show_command_center_context_menu(event.position, window, cx);
 }
 
-/// platform.ts `isTahoeOrNewer`: Darwin 25 is macOS 26.
-#[cfg(target_os = "macos")]
-fn is_tahoe_or_newer() -> bool {
-    static TAHOE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion().majorVersion >= 26);
-    *TAHOE
-}
-
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn is_tahoe_or_newer() -> bool {
     false
 }

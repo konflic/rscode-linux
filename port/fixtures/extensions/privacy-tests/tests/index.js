@@ -4,6 +4,9 @@ const assert = require('assert');
 const vscode = require('vscode');
 
 const checks = {
+	'workbench language is English'() {
+		assert.strictEqual(vscode.env.language, 'en');
+	},
 	'env reports telemetry off'() {
 		assert.strictEqual(vscode.env.isTelemetryEnabled, false);
 		assert.strictEqual(typeof vscode.env.onDidChangeTelemetryEnabled, 'function');

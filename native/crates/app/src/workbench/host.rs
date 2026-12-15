@@ -11,10 +11,6 @@ use exthost::Waker;
 use exthost::extension_development::{ExtensionDevelopment, ExtensionHostDebug};
 use futures::channel::oneshot;
 use gpui::{App, Context, Window, WindowHandle};
-#[cfg(target_os = "macos")]
-use objc2_app_kit::{NSFloatingWindowLevel, NSNormalWindowLevel};
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSString;
 use serde_json::Value;
 
 use super::Workbench;
@@ -182,11 +178,6 @@ impl Workbench {
         let represented = self.editors.active().filter(|editor| editor.document().scheme == "file").map(|editor| editor.document().path.clone());
         if self.lifecycle.document_edited == edited && self.lifecycle.represented_filename == represented {
             return;
-        }
-        #[cfg(target_os = "macos")]
-        if let Some(ns_window) = crate::dialog::app_kit_window(window) {
-            ns_window.setDocumentEdited(edited);
-            ns_window.setRepresentedFilename(&NSString::from_str(&represented.as_deref().map(|path| path.to_string_lossy()).unwrap_or_default()));
         }
         self.lifecycle.document_edited = edited;
         self.lifecycle.represented_filename = represented;
@@ -465,36 +456,17 @@ pub(super) fn attach_extension_host_session(host_debug: &ExtensionHostDebug, cx:
     });
 }
 
-/// Electron's `setAlwaysOnTop` on macOS: the floating window level.
-#[cfg(target_os = "macos")]
-pub(super) fn is_always_on_top(window: &Window) -> bool {
-    crate::dialog::app_kit_window(window).is_some_and(|ns_window| ns_window.level() == NSFloatingWindowLevel)
-}
-
-#[cfg(target_os = "macos")]
-fn set_always_on_top(window: &Window, on_top: bool) {
-    crate::dialog::ns_window(window).setLevel(if on_top { NSFloatingWindowLevel } else { NSNormalWindowLevel });
-}
-
-#[cfg(target_os = "windows")]
-pub(super) use crate::win32::is_always_on_top;
-#[cfg(target_os = "windows")]
-use crate::win32::set_always_on_top;
-
-#[cfg(target_os = "linux")]
 thread_local! {
     /// The windows set always on top: Chromium's X11 and Wayland windows keep the z-order level they were given and
     /// report that one, Wayland having no protocol to apply it.
     static ALWAYS_ON_TOP: std::cell::RefCell<std::collections::HashSet<gpui::WindowId>> = Default::default();
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn is_always_on_top(window: &Window) -> bool {
     ALWAYS_ON_TOP.with_borrow(|windows| windows.contains(&window.window_handle().window_id()))
 }
 
 /// Chromium's X11Window `SetZOrderLevel`: the `_NET_WM_STATE_ABOVE` state through the window manager.
-#[cfg(target_os = "linux")]
 fn set_always_on_top(window: &Window, on_top: bool) {
     ALWAYS_ON_TOP.with_borrow_mut(|windows| match on_top {
         true => windows.insert(window.window_handle().window_id()),

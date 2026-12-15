@@ -1,6 +1,6 @@
 // The files a RSCode build loads at runtime: the native binary, the extension host bundle and the built-in
 // extensions with every package they resolve, transitively. Shared by port/tools/telemetry-source-check and the
-// app packaging (port/tools/package-app), so the check covers exactly what ships.
+// app packaging (port/tools/package-linux), so the check covers exactly what ships.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -34,13 +34,12 @@ export function packageDirs(extension: string) {
 }
 
 /**
- * The port's built-ins (port/notes.md "Built-in extensions"): its own in port/extensions, then port/product.json
- * `portBuiltInExtensions` fetched for `target` (VS Code's target platform name, darwin-arm64) into native/target.
+ * The port's built-ins: its own in port/extensions, then port/product.json
+ * `portBuiltInExtensions` fetched for `target` (VS Code's target platform name, linux-arm64) into native/target.
  */
 export function portBuiltins(target: string): string[] {
 	const root = join(import.meta.dir, '../..');
 	const fetched = join(root, `native/target/builtInExtensions-${target}`);
-	// Through bash: Windows runs no script by its shebang.
 	const fetch = Bun.spawnSync(['bash', join(root, 'port/tools/fetch-builtin-extensions'), fetched, target], { stdout: 'inherit', stderr: 'inherit' });
 	if (!fetch.success) {
 		throw new Error(`port/tools/fetch-builtin-extensions exited ${fetch.exitCode}`);

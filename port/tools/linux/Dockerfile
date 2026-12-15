@@ -1,25 +1,21 @@
-# Linux build and test image for RSCode (port/tools/linux-build runs it on the Mac Studio, linux/arm64).
+# Local Linux build and test image for x86_64 and aarch64.
 # Packages: GPUI's Linux platform (wu script/linux: xkbcommon, wayland, x11/xcb, fontconfig, freetype, vulkan, alsa),
 # WebKitGTK 4.1 and libsecret for the webview and secrets, Xvfb, sway and grim (a headless Wayland session and its screenshots) and Mesa's Vulkan driver to run the app headless,
 # squashfs-tools for port/tools/package-linux's AppImage, jq for port/tools/fetch-builtin-extensions, ripgrep for the
 # output filters of commands run here, cmake for wasmtime-c-api-impl (tree-sitter's wasm grammars).
-FROM node:24-trixie-slim AS node
-FROM oven/bun:1.4.5-debian AS bun
-FROM rust:1-trixie
+FROM rust:1.100.0-slim-trixie AS rust
+FROM ubuntu:24.04 AS native
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      pkg-config clang cmake \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential pkg-config clang cmake ca-certificates curl patch libsqlite3-dev python3 \
       libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev \
       libvulkan1 mesa-vulkan-drivers libssl-dev libzstd-dev libdbus-1-dev \
-      libwebkit2gtk-4.1-dev libsecret-1-dev \
+      libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev dpkg-dev unzip xz-utils \
       xvfb xauth sway grim git file squashfs-tools jq ripgrep \
     && rm -rf /var/lib/apt/lists/*
-
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-# npm installs node-gyp for port/tools/package-linux's native module rebuilds.
-COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
-COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
 # cargo-gc, so builds run as `cargo gc <cmd>` here too and the target volume stays bounded.
 RUN arch=$(uname -m) \
@@ -43,3 +39,11 @@ RUN arch=$(uname -m) \
     && tar xJf /tmp/zig.tar.xz -C /opt \
     && ln -s /opt/zig-$arch-linux-0.17.1/zig /usr/local/bin/zig \
     && rm /tmp/zig.tar.xz
+
+FROM node:24-bookworm-slim AS node
+FROM oven/bun:1.4.5-debian AS bun
+FROM native AS build
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun

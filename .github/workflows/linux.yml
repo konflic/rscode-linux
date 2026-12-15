@@ -1,7 +1,6 @@
 name: Linux
 
-# Builds the Linux x64 and arm64 packages (port/tools/package-linux) as README.md "Build" does on macOS, and uploads them.
-# Run by hand only; publishing a release stays a manual step (port/notes.md "Update feed").
+# Build the Linux archives, AppImages and stable amd64 Debian package on demand.
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +25,6 @@ jobs:
             runner: ubuntu-24.04
             zig: x86_64
             zig_sha256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
-          # The Studio's Linux container (11 GB) runs out of memory in the fat LTO link.
           - arch: arm64
             runner: ubuntu-24.04-arm
             zig: aarch64
@@ -42,7 +40,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config clang \
             libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev \
-            libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev file squashfs-tools
+            libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev file squashfs-tools dpkg-dev jq unzip xz-utils
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -87,11 +85,14 @@ jobs:
       - run: port/tools/package-linux
         env:
           PRERELEASE: ${{ inputs.prerelease && '1' || '' }}
+      - name: Build Ubuntu package
+        if: matrix.arch == 'x64' && inputs.prerelease == false
+        run: port/tools/package-deb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
           path: |
             native/target/RSCode-*-linux-${{ matrix.arch }}.tar.gz
             native/target/RSCode-*-linux-${{ matrix.arch }}.AppImage
-            native/target/linux-${{ matrix.arch }}*.json
+            native/target/rscode_*_amd64.deb*
           if-no-files-found: error

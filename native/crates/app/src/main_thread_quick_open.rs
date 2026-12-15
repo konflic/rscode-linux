@@ -69,7 +69,6 @@ pub enum Owner {
     /// The Profiles editor's Import Profile...: a template URL as typed, or Select File...
     ProfileTemplateImport,
     /// Configure Display Language: the languages, by item handle.
-    DisplayLanguage(Vec<crate::workbench::localization::LanguageItem>),
     /// Help: List Signal Sounds and Help: List Signal Announcements.
     AccessibilitySignals(crate::workbench::accessibility::SignalHelp),
     /// Accessibility Help Configure (Un)assigned Keybindings.
@@ -280,7 +279,6 @@ impl Workbench {
             Owner::AddStore(_) => self.add_store_event(id, event, window, cx),
             Owner::SimpleFileDialog(_) => self.simple_file_dialog_event(id, event, window, cx),
             Owner::SimpleFileDialogPrompt(_) => self.simple_file_dialog_prompt_event(id, event, window, cx),
-            Owner::DisplayLanguage(_) => self.display_language_pick_event(id, event, window, cx),
             Owner::Debug(_) => self.debug_pick_event(id, event, window, cx),
             Owner::Tasks(_) => self.task_pick_event(id, event, window, cx),
             Owner::TaskTemplates(_) => self.task_template_event(id, event, window, cx),

@@ -417,7 +417,6 @@ impl Workbench {
         }
     }
 
-
     /// tasks.json of each folder through the configuration service (`.vscode/` and `.rscode/`), then
     /// `_computeUserTasks`: the profile's tasks.json in the first folder, or the user home in an empty window.
     pub(super) fn configured_tasks(&mut self) -> Vec<Task> {
@@ -1235,7 +1234,6 @@ mod tests {
     /// abstractTaskService.ts `_vetoRemoveFolders` (`resources.isEqual`) and debugService.ts (`extUri.isEqual`) keep
     /// path case on Linux: removing `Folder` asks about its task only, and leaves the task and the debug session of
     /// `folder` running.
-    #[cfg(target_os = "linux")]
     #[gpui::test]
     fn removing_a_folder_vetoes_on_the_work_in_that_path_case_only(cx: &mut gpui::TestAppContext) {
         use config::workspace::Workspace;

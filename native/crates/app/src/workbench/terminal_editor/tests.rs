@@ -207,7 +207,6 @@ fn the_initial_hint_stays_when_the_terminal_loses_focus(cx: &mut TestAppContext)
 
 /// terminal.clipboard.contribution.ts `pasteSelection`: Shift+Insert pastes the selection clipboard on Linux, through
 /// terminalClipboard.ts `shouldPasteTerminalText`: a trailing newline is dropped, more lines ask first.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn shift_insert_pastes_the_selection_clipboard(cx: &mut TestAppContext) {
     let (workbench, cx, dir) = paste_workbench(cx, "paste-selection", "");
@@ -238,7 +237,6 @@ fn shift_insert_pastes_the_selection_clipboard(cx: &mut TestAppContext) {
 
 /// terminal.clipboard.contribution.ts `_paste`: `this._ctx.instance.focus()`, so Paste Selection run from elsewhere
 /// leaves the focus in the terminal it pastes into.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn paste_selection_focuses_the_terminal(cx: &mut TestAppContext) {
     let (workbench, cx, dir) = paste_workbench(cx, "paste-selection-focus", "");
@@ -252,7 +250,6 @@ fn paste_selection_focuses_the_terminal(cx: &mut TestAppContext) {
 }
 
 /// `pasteSelection` passes the clipboard string, empty when nothing is selected, to `_paste`, which focuses the terminal.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn paste_selection_with_an_empty_selection_clipboard_still_focuses_the_terminal(cx: &mut TestAppContext) {
     let (workbench, cx, dir) = paste_workbench(cx, "paste-selection-empty", "");
@@ -667,7 +664,6 @@ fn a_default_middle_click_tells_the_host_the_terminal_is_active(cx: &mut TestApp
 
 /// On Linux a `default` middle click pastes the selection clipboard as Chromium does into xterm.js's textarea:
 /// without terminalClipboard.ts `shouldPasteTerminalText`, so its trailing newline and its lines go in as they are.
-#[cfg(target_os = "linux")]
 #[gpui::test]
 fn a_default_linux_middle_click_pastes_the_selection_clipboard(cx: &mut TestAppContext) {
     let (_, cx, dir) = paste_workbench(cx, "paste-middle-selection", "");
@@ -680,7 +676,6 @@ fn a_default_linux_middle_click_pastes_the_selection_clipboard(cx: &mut TestAppC
     assert_eq!(pasted(), "a\rb\r");
     std::fs::remove_dir_all(&dir).unwrap();
 }
-
 
 #[gpui::test]
 fn a_terminal_tab_changes_its_color_and_icon(cx: &mut TestAppContext) {

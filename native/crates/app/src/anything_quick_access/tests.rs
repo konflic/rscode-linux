@@ -64,7 +64,6 @@ fn a_trailing_separator_opens_the_file_at_its_start() {
 }
 
 /// `//var/...` is `/var/...` on macOS and Linux, and a path on UNC host `var` to the check.
-#[cfg(unix)]
 #[test]
 fn an_absolute_path_on_a_refused_unc_host_is_not_probed() {
     let dir = std::env::temp_dir().join(format!("quick-access-unc-{}", std::process::id()));

@@ -126,9 +126,6 @@ pub fn restore_exactly_on_next_startup(restore: bool, cx: &mut App) {
 
 /// `app.isHidden()`; tests run off the main thread, without an NSApplication.
 fn app_hidden() -> bool {
-    #[cfg(target_os = "macos")]
-    return objc2::MainThreadMarker::new().is_some_and(|mtm| objc2_app_kit::NSApplication::sharedApplication(mtm).isHidden());
-    #[cfg(not(target_os = "macos"))]
     false
 }
 
@@ -191,10 +188,7 @@ pub fn ui_state(window: &Window, cx: &App) -> UiState {
 
 /// `isMinimized`; none on GPUI's test platform.
 pub fn is_minimized(window: &Window) -> bool {
-    #[cfg(target_os = "macos")]
-    return crate::dialog::app_kit_window(window).is_some_and(|window| window.isMiniaturized());
     // shortcut: GPUI has no minimized state on Linux, upgrade when gpui_platform_linux exposes one.
-    #[cfg(not(target_os = "macos"))]
     {
         let _ = window;
         false

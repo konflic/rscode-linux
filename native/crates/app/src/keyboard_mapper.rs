@@ -155,13 +155,7 @@ pub fn for_layout(layout_info: &Value, raw_mapping: &Value, dispatch_key_code: b
     Some(KeyboardMapper::new(is_us_standard(layout_info), raw_mapping, map_alt_gr_to_ctrl_alt))
 }
 
-#[cfg(not(target_os = "linux"))]
-fn is_us_standard(layout_info: &Value) -> bool {
-    layout_info["id"] == "com.apple.keylayout.US"
-}
-
 /// `isUSStandard` on Linux: the layout of the active XKB group is `us`.
-#[cfg(target_os = "linux")]
 fn is_us_standard(layout_info: &Value) -> bool {
     let (Some(layouts), Some(group)) = (layout_info["layout"].as_str(), layout_info["group"].as_u64()) else {
         return false;
@@ -173,26 +167,11 @@ fn is_us_standard(layout_info: &Value) -> bool {
 /// (`resolveKeyboardEvent`), standing for the key code it types first; else the key code chord of GPUI's key name.
 pub fn event_chord(keystroke: &gpui::Keystroke) -> Chord {
     let fallback = Chord::from_keystroke(keystroke);
-    #[cfg(target_os = "windows")]
-    if let Some(mapper) = current_windows() {
-        return mapper.resolve_keyboard_event(windows_event_chord(keystroke, fallback), false);
-    }
     let Some(mapper) = current() else { return fallback };
     let Some(event) = crate::keyboard_layout::current_key_event() else { return fallback };
     let chord = mapper.resolve_keyboard_event(event, Some(fallback.key), false);
     let key = mapper.key_code_of(&chord).unwrap_or(fallback.key);
     Chord { ctrl: chord.ctrl, shift: chord.shift, alt: chord.alt, meta: chord.meta, key, scan_code: Some(chord.scan_code) }
-}
-
-/// The event's key code as Electron reads it on Windows, the virtual key: GPUI names the character the key types, which
-/// `VkKeyScanEx` turns back into the key and its Shift state (GPUI drops Shift for the characters it shifts).
-#[cfg(target_os = "windows")]
-fn windows_event_chord(keystroke: &gpui::Keystroke, fallback: Chord) -> Chord {
-    let Some((vkey, shift)) = crate::keyboard_layout::virtual_key(&keystroke.key) else { return fallback };
-    match self::windows::native_key_code(vkey) {
-        0 => fallback,
-        key => Chord { key, shift: fallback.shift || shift, ..fallback },
-    }
 }
 
 pub struct KeyboardMapper {

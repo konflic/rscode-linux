@@ -36,12 +36,10 @@ fn command_line(args: &[&str], cwd: &Path) -> CommandLine {
 }
 
 /// `//var/...` is `/var/...` on macOS and Linux, and a path on UNC host `var` to the check.
-#[cfg(unix)]
 fn on_unc_host(path: &Path) -> (PathBuf, String) {
     (PathBuf::from(format!("/{}", path.display())), path.components().nth(1).unwrap().as_os_str().to_str().unwrap().to_owned())
 }
 
-#[cfg(unix)]
 #[test]
 fn a_command_line_path_on_a_refused_unc_host_is_left_out() {
     let dir = std::env::temp_dir().join(format!("code-gpui-cli-unc-{}", std::process::id()));
@@ -57,7 +55,6 @@ fn a_command_line_path_on_a_refused_unc_host_is_left_out() {
 }
 
 /// windowsMainService.ts `onUNCHostNotAllowed`: Cancel opens nothing, Learn More asks again, Allow opens the path.
-#[cfg(unix)]
 #[gpui::test]
 fn a_path_on_a_refused_unc_host_asks_before_it_opens(cx: &mut TestAppContext) {
     let (dir, workbench, cx) = workbench_in("unc", cx);
@@ -241,25 +238,6 @@ fn folder_uris_keep_their_scheme_and_a_root_path() {
 #[test]
 fn a_command_line_path_is_sanitized() {
     let sanitized = |candidate: &str, cwd: &str| super::sanitize_file_path(Path::new(candidate), Path::new(cwd)).into_os_string().into_string().unwrap();
-    #[cfg(windows)]
-    let cases = [
-        (".", r"C:\the\cwd", r"C:\the\cwd"),
-        ("", r"C:\the\cwd", r"C:\the\cwd"),
-        ("C:", r"C:\the\cwd", r"C:\"),
-        (r"C:\", r"C:\the\cwd", r"C:\"),
-        (r"C:\\", r"C:\the\cwd", r"C:\"),
-        (r"C:\folder\my.txt", r"C:\the\cwd", r"C:\folder\my.txt"),
-        (r"C:\folder\my", r"C:\the\cwd", r"C:\folder\my"),
-        (r"C:\folder\..\my", r"C:\the\cwd", r"C:\my"),
-        (r"C:\folder\my\", r"C:\the\cwd", r"C:\folder\my"),
-        (r"C:\folder\my\\\", r"C:\the\cwd", r"C:\folder\my"),
-        ("my.txt", r"C:\the\cwd", r"C:\the\cwd\my.txt"),
-        (r"my.txt\", r"C:\the\cwd", r"C:\the\cwd\my.txt"),
-        (r"\\localhost\folder\my", r"C:\the\cwd", r"\\localhost\folder\my"),
-        (r"\\localhost\folder\my\", r"C:\the\cwd", r"\\localhost\folder\my"),
-        (r"\folder\my\", r"C:\the\cwd", r"\folder\my"),
-    ];
-    #[cfg(not(windows))]
     let cases = [
         (".", "/the/cwd", "/the/cwd"),
         ("", "/the/cwd", "/the/cwd"),
@@ -277,7 +255,6 @@ fn a_command_line_path_is_sanitized() {
     for (candidate, cwd, expected) in cases {
         assert_eq!(sanitized(candidate, cwd), expected, "{candidate:?} in {cwd:?}");
     }
-    #[cfg(not(windows))]
     {
         files::unc::restrict_unc_access_on_this_thread(Some(&[]));
         let unc = sanitized("//host/share/./a/", "/");

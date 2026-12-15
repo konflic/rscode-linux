@@ -1018,9 +1018,6 @@ mod tests {
 
     /// Windows opens a folder handle only with FILE_FLAG_BACKUP_SEMANTICS, and sets its time only with write access.
     fn open_folder(folder: &Path) -> std::fs::File {
-        #[cfg(windows)]
-        return std::os::windows::fs::OpenOptionsExt::custom_flags(std::fs::OpenOptions::new().write(true), windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS).open(folder).unwrap();
-        #[cfg(not(windows))]
         std::fs::File::open(folder).unwrap()
     }
 
@@ -1186,7 +1183,6 @@ mod tests {
     }
 
     /// fileService.ts `toFileStat`: a folder whose listing fails resolves with no children, without an error.
-    #[cfg(unix)]
     #[test]
     fn an_unreadable_folder_expands_to_no_children() {
         use std::os::unix::fs::PermissionsExt;

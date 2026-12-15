@@ -119,8 +119,6 @@ mod tests {
         assert_eq!(description(DEFAULT, " - ", &input(Some("/tmp/x"), None)), "", "no workspace folder, single root");
         assert_eq!(description(DEFAULT, " - ", &LabelInput { multi_root: true, ..input(Some("/Users/a/project"), Some(folder)) }), "project");
         assert_eq!(description(DEFAULT, " - ", &LabelInput { task: true, ..input(Some("/tmp/x"), Some(folder)) }), "Task");
-        #[cfg(target_os = "macos")]
-        assert_eq!(description(DEFAULT, " - ", &input(Some("/private/tmp"), Some(Path::new("/tmp")))), "", "macOS /tmp links to the pty's /private/tmp");
     }
 
     #[test]

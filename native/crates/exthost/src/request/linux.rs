@@ -11,13 +11,11 @@ use super::{Request, Response, SessionProxy};
 
 /// proxy-agent asks only when neither `http.proxy` nor the proxy variables name a proxy, the sources of the session
 /// proxy and of Chromium's Linux system proxy outside GNOME and KDE.
-#[cfg(target_os = "linux")]
 pub(super) fn resolve_proxy_with(_url: &str, _proxy: Option<&SessionProxy>) -> Option<String> {
     Some("DIRECT".to_owned())
 }
 
 // shortcut: no GSS-API binding on Linux, so proxies that need Kerberos fail; link libgssapi_krb5 as macos.rs links GSS.
-#[cfg(target_os = "linux")]
 pub(super) fn lookup_kerberos_authorization(_spn: &str) -> anyhow::Result<String> {
     bail!("Kerberos is not available on Linux")
 }
@@ -97,7 +95,6 @@ impl HeaderFile {
         let path = folder.join(format!("curl-headers-{:016x}", getrandom::u64().expect("the OS random source is readable")));
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut file = options.open(&path).with_context(|| format!("creating {}", path.display()))?;
         let header_file = HeaderFile(path);
@@ -153,7 +150,6 @@ mod tests {
         assert_eq!(curl.get_current_dir(), file.0.parent());
         let config = std::fs::read_to_string(&file.0).unwrap();
         assert_eq!(config, "header = \"Authorization: Bearer secret-token\"\nheader = \"Quote: a \\\"b\\\" \\\\ c\"\nproxy-header = \"Proxy-Authorization: Basic proxy-secret\"\n");
-        #[cfg(unix)]
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file.0).unwrap().permissions()) & 0o777, 0o600);
         let path = file.0.clone();
         drop(file);

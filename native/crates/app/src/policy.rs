@@ -1,46 +1,23 @@
-//! nativePolicyService.ts over @vscode/policy-watcher's macOS side: each policy is read with
-//! `CFPreferencesCopyAppValue(name, darwinBundleIdentifier)`, so a managed profile (or `defaults write`) sets it.
-//! On Linux, main.ts uses filePolicyService.ts on `LINUX_SYSTEM_POLICY_FILE_PATH` instead; on Windows the watcher
-//! reads the registry (policy/windows.rs).
+//! Read Linux system policies from the file watched by the workbench.
 
 use config::policy::{PolicyValues, policy_configurations};
 use config::registry::Registry;
 use serde_json::Value;
 
-#[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "linux")]
 pub use linux::{WATCHED_PATH, watch_policy_changes};
-#[cfg(target_os = "macos")]
-pub use macos::{WATCHED_PATH, watch_policy_changes};
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-pub use windows::{WATCHED_PATH, watch_policy_changes};
-
-/// product.json `darwinBundleIdentifier`.
-pub const BUNDLE_IDENTIFIER: &str = "com.rokartur.rscode";
 
 /// `createWatcher(productName, policyDefinitions)`'s first update: the value of every policy the registry
 /// defines, read as the type `PolicyConfiguration.toPolicyDefinitionType` gives its setting.
 /// filePolicyService.ts on Linux reads any JSON value under a defined policy name: no bundle id, no type check.
-#[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_variables, reason = "only macOS reads the application's bundle id"))]
-pub fn read_native_policies(registry: &Registry, application: &str) -> PolicyValues {
-    #[cfg(target_os = "linux")]
+pub fn read_native_policies(registry: &Registry) -> PolicyValues {
     let file = linux::read_policy_file(std::path::Path::new(WATCHED_PATH));
     let mut values = PolicyValues::new();
     for (name, settings) in policy_configurations(registry) {
         // The owner's schema decides the type; a reference only stands in when no owner is registered.
         let schema = settings.iter().find(|(_, schema)| schema.get("policy").is_some()).unwrap_or(&settings[0]).1;
-        let Some(kind) = definition_type(&schema["type"]) else { continue };
-        #[cfg(target_os = "linux")]
+        let Some(_) = definition_type(&schema["type"]) else { continue };
         let value = file.get(&name).cloned();
-        #[cfg(target_os = "macos")]
-        let value = macos::read_preference(application, &name, kind);
-        #[cfg(target_os = "windows")]
-        let value = windows::read_policy(&name, kind);
         if let Some(value) = value {
             values.insert(name, value);
         }
@@ -73,6 +50,3 @@ fn definition_type(schema_type: &Value) -> Option<Kind> {
         Kind::String
     })
 }
-
-#[cfg(all(test, target_os = "macos"))]
-mod tests;

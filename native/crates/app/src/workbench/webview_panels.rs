@@ -998,9 +998,6 @@ mod tests {
     fn maps_forwarded_key_events_to_keystrokes() {
         let event = |key: &str, code: &str, meta: bool, shift: bool| json!({ "key": key, "code": code, "metaKey": meta, "shiftKey": shift });
         let parsed = |data: Value| keystroke(&data).map(|keystroke| keystroke.unparse(crate::host_os()));
-        #[cfg(target_os = "macos")]
-        assert_eq!(parsed(event("P", "KeyP", true, true)), Some("cmd-shift-p".into()));
-        #[cfg(target_os = "linux")]
         assert_eq!(parsed(event("P", "KeyP", true, true)), Some("super-shift-p".into()));
         assert_eq!(parsed(event("!", "Digit1", false, true)), Some("shift-1".into()));
         assert_eq!(parsed(event("F1", "F1", false, false)), Some("f1".into()));

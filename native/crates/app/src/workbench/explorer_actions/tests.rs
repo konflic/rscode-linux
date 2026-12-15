@@ -200,10 +200,7 @@ fn merge_folders_moves_into_the_existing_folder_and_deletes_the_emptied_sources(
     for (file, text) in [("src/f/x.txt", "new"), ("src/f/deep/y.txt", "y"), ("dst/f/x.txt", "old"), ("dst/f/deep/z.txt", "z")] {
         std::fs::write(dir.join(file), text).unwrap();
     }
-    #[cfg(unix)]
     std::os::unix::fs::symlink(dir.join("elsewhere"), dir.join("src/f/link")).unwrap();
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_dir(dir.join("elsewhere"), dir.join("src/f/link")).unwrap();
     assert!(super::can_merge_folders(&dir.join("src/f"), &dir.join("dst/f")));
     assert!(!super::can_merge_folders(&dir.join("src/f/x.txt"), &dir.join("dst/f/x.txt")));
 
@@ -499,14 +496,7 @@ fn a_failed_create_offers_retry_in_a_notification(cx: &mut TestAppContext) {
 /// Takes the right to create entries in `folder` away or gives it back: the mode bits on Unix, a deny entry of the
 /// user on Windows (CreateFile honors it also in an elevated process).
 fn lock_creation(folder: &Path, locked: bool) {
-    #[cfg(unix)]
     std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(if locked { 0o555 } else { 0o755 })).unwrap();
-    #[cfg(windows)]
-    {
-        let user = std::env::var("USERNAME").unwrap();
-        let args = if locked { ["/deny".to_owned(), format!("{user}:(WD,AD)")] } else { ["/remove:d".to_owned(), user] };
-        assert!(std::process::Command::new("icacls").arg(folder).args(args).stdout(std::process::Stdio::null()).status().unwrap().success());
-    }
 }
 
 /// fileActions.ts `deleteFiles` confirms through `dialogService.confirm`, which `window.dialogStyle: custom` shows

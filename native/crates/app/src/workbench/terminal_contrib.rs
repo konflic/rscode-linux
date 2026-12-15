@@ -255,31 +255,7 @@ fn unescape_sequence(text: &str) -> String {
     result
 }
 
-/// Node's `os.constants.signals` on Windows: the names libuv defines there.
-#[cfg(windows)]
-fn signal_number(signal: &str) -> Option<i32> {
-    if let Ok(number) = signal.parse() {
-        return Some(number);
-    }
-    let name = signal.trim().to_ascii_uppercase();
-    let name = name.strip_prefix("SIG").unwrap_or(&name);
-    Some(match name {
-        "HUP" => 1,
-        "INT" => 2,
-        "ILL" => 4,
-        "FPE" => 8,
-        "KILL" => 9,
-        "SEGV" => 11,
-        "TERM" => 15,
-        "BREAK" => 21,
-        "ABRT" => 22,
-        "WINCH" => 28,
-        _ => return None,
-    })
-}
-
 /// Node's `os.constants.signals` names (with or without `SIG`) or a number.
-#[cfg(unix)]
 fn signal_number(signal: &str) -> Option<i32> {
     if let Ok(number) = signal.parse() {
         return Some(number);

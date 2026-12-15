@@ -1,37 +1,32 @@
 import { expect, test } from 'bun:test';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
-import { copyHoisted } from './app-files.ts';
+import { dirname, join } from 'node:path';
+import { displayVersion } from './app-files.ts';
 
-// A pnpm store: each package in .pnpm/<name>@<version>/node_modules/<name>, its dependencies linked beside it.
-function pnpmPackage(store: string, name: string, version: string, dependencies: Record<string, string>) {
-	const dir = join(store, `${name}@${version}/node_modules/${name}`);
-	mkdirSync(dir, { recursive: true });
-	writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version, dependencies }));
-	for (const [dependency, dependencyVersion] of Object.entries(dependencies)) {
-		const at = join(store, `${name}@${version}/node_modules/${dependency}`);
-		symlinkSync(relative(dirname(at), join(store, `${dependency}@${dependencyVersion}/node_modules/${dependency}`)), at);
-	}
-}
+test('release number precedes an optional channel suffix', () => {
+	expect(displayVersion({ version: '1.150.0', release: 1 })).toBe('1.150.0.1');
+	expect(displayVersion({ version: '1.150.0-insider', release: 1 })).toBe('1.150.0.1-insider');
+});
 
-test('copyHoisted lays out real folders as npm hoists them, nesting a second version and ending cycles', () => {
-	const tmp = mkdtempSync(join(tmpdir(), 'hoist-'));
-	const store = join(tmp, 'source/node_modules/.pnpm');
-	// a -> b -> c@2, b -> a (a cycle); the root also needs c@1.
-	pnpmPackage(store, 'a', '1', { b: '1' });
-	pnpmPackage(store, 'b', '1', { a: '1', c: '2' });
-	pnpmPackage(store, 'c', '1', {});
-	pnpmPackage(store, 'c', '2', {});
-	for (const [name, version] of [['a', '1'], ['c', '1']]) {
-		symlinkSync(relative(join(tmp, 'source/node_modules'), join(store, `${name}@${version}/node_modules/${name}`)), join(tmp, 'source/node_modules', name));
+test('English packaging keeps default messages and language tools', () => {
+	const app = mkdtempSync(join(tmpdir(), 'rscode-english-'));
+	try {
+		const keep = ['product.json', 'extensions/json/package.nls.json', 'extensions/json/bundle.l10n.json',
+			'extensions/json/package.nls.en.json', 'node_modules/typescript/lib/tsserver.js'];
+		const remove = ['extensions/vscode-language-pack-de/package.json', 'extensions/language-pack-fr/package.json',
+			'extensions/json/package.nls.de.json', 'extensions/json/bundle.l10n.fr.json',
+			'node_modules/typescript/lib/ja/diagnosticMessages.generated.json'];
+		for (const name of [...keep, ...remove]) {
+			mkdirSync(dirname(join(app, name)), { recursive: true });
+			writeFileSync(join(app, name), '{}');
+		}
+		const run = () => Bun.spawnSync([join(import.meta.dir, 'linux/english-only'), app]).exitCode;
+		expect(run()).toBe(0);
+		expect(run()).toBe(0);
+		for (const name of keep) expect(existsSync(join(app, name))).toBe(true);
+		for (const name of remove) expect(existsSync(join(app, name))).toBe(false);
+	} finally {
+		rmSync(app, { recursive: true, force: true });
 	}
-	const root = join(tmp, 'out');
-	const copied = copyHoisted(join(tmp, 'source'), ['c', 'a'], root);
-	const version = (path: string) => JSON.parse(readFileSync(join(root, path, 'package.json'), 'utf8')).version;
-	expect([...copied.keys()]).toEqual(['c', 'a']);
-	expect([version('node_modules/a'), version('node_modules/b'), version('node_modules/c'), version('node_modules/b/node_modules/c')]).toEqual(['1', '1', '1', '2']);
-	expect(existsSync(join(root, 'node_modules/b/node_modules/a'))).toBe(false);
-	expect(lstatSync(join(root, 'node_modules/b')).isSymbolicLink()).toBe(false);
-	rmSync(tmp, { recursive: true, force: true });
 });

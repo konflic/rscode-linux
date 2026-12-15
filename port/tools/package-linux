@@ -1,21 +1,12 @@
 #!/usr/bin/env bun
-// Packages the Linux build as VS Code's Linux archive lays it out: RSCode-linux-<arch>/ with the release binary
-// (named applicationName, as code.sh starts it) and bun, bin/<applicationName> from upstream's linux code.sh, and the
-// app files in resources/app (port/tools/app-files.ts; product.rs BUNDLED_APP). The packages' native modules, built
-// for macOS by the reference's pnpm install, are rebuilt for Linux with node-gyp. Then it writes
-// RSCode-<display version>-linux-<arch>.tar.gz and the folder as RSCode-<display version>-linux-<arch>.AppImage
-// (port/tools/linux/appimage) next to the folder, and the feed entries of port/notes.md "Update feed":
-// linux-<arch>-prerelease.json and, unless PRERELEASE=1, linux-<arch>.json.
-// Run on Linux after `cargo gc build --release -p app` and port/tools/build-exthost, for the host's arch:
-//   port/tools/linux-build 'port/tools/package-linux'    env VSCODE_GPUI_EXTENSIONS (default the VS Code tree's
-//   extensions), OUT (default <target dir>/RSCode-linux-<arch>), VERSION, PRERELEASE=1, TAG, PRODUCT as package-app.
+// Assemble the Linux directory, compressed archive and AppImage from the native release build.
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { buildProduct, copyAppFiles, displayVersion, rebuildNativeModule, writeFeedEntries } from './app-files.ts';
+import { buildProduct, copyAppFiles, displayVersion, rebuildNativeModule } from './app-files.ts';
 import { vscodeSrc } from './vscode-src.ts';
 
-if (process.platform !== 'linux') {
-	throw new Error('package-linux runs on Linux (port/tools/linux-build); macOS builds are port/tools/package-app');
+if (process.platform !== 'linux' || !['arm64', 'x64'].includes(process.arch)) {
+	throw new Error('package-linux needs Linux x64 or arm64');
 }
 const platform = 'linux';
 const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
@@ -31,8 +22,7 @@ rmSync(out, { recursive: true, force: true });
 const app = join(out, 'resources/app');
 mkdirSync(app, { recursive: true });
 cpSync(join(targetDir, 'release/rscode'), join(out, name));
-// profile.release `debug = "limited"` stays in the ELF on Linux (macOS splits it out): 571 MB with it, the symbols
-// for backtraces stay.
+// Keep backtrace symbols while stripping debug data.
 await Bun.$`strip --strip-debug ${join(out, name)}`;
 cpSync(realpathSync(Bun.which('bun')!), join(out, 'bun'));
 // gulpfile.vscode-linux.ts: the CLI script, run by the binary as Electron (cli.rs takes the CLI part).
@@ -41,7 +31,7 @@ mkdirSync(join(out, 'bin'));
 writeFileSync(join(out, 'bin', name), shellCommand, { mode: 0o755 });
 // resources/linux/code.desktop filled as gulpfile.vscode.linux.ts fills it for the deb, but Exec is the command on
 // PATH (bin/<applicationName> linked there): an archive does not know where it is unpacked. The icon is
-// port/AppIcon.png, ictool's 512 px render of port/AppIcon.icon.
+// port/AppIcon.png.
 const desktop = readFileSync(join(vscodeSrc, 'resources/linux/code.desktop'), 'utf8')
 	.replaceAll('@@NAME_LONG@@', product.nameLong)
 	.replaceAll('@@DESKTOP_NAME@@', product.linuxDesktopName)
@@ -74,10 +64,10 @@ if (wrong.length) {
 	throw new Error(`not a ${platform}-${arch} binary: ${wrong.join(', ')}`);
 }
 
+await Bun.$`port/tools/linux/english-only ${app}`;
 const archive = join(dirname(out), `RSCode-${displayVersion(product)}-${platform}-${arch}.tar.gz`);
 rmSync(archive, { force: true });
 await Bun.$`tar -czf ${archive} -C ${dirname(out)} ${basename(out)}`;
-await writeFeedEntries(archive, product, platform, arch);
 const size = (await Bun.$`du -sh ${out}`.text()).split('\t')[0];
 const appImage = join(dirname(out), `RSCode-${displayVersion(product)}-${platform}-${arch}.AppImage`);
 await Bun.$`port/tools/linux/appimage ${out} ${name} ${appImage}`;

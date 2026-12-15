@@ -267,9 +267,7 @@ pub fn menu(extensions: &[ScannedExtension]) -> Vec<MenuItem> {
     }
     items.push(MenuItem { id: crate::workbench::manage_stores::MANAGE_STORES.into(), title: "Manage Stores...".into(), category: Some("Extensions".into()), description: None, when: None, precondition: None, source: None });
     // terminal.clipboard.contribution.ts `terminalAvailableWhenClause`, the precondition and so the f1 item's `when`.
-    #[cfg(target_os = "linux")]
     let available = "terminalHasBeenCreated || terminalProcessSupported";
-    #[cfg(target_os = "linux")]
     items.push(MenuItem {
         id: PASTE_SELECTION.into(),
         title: crate::nls::localize_key(Some("vs/workbench/contrib/terminalContrib/clipboard/browser/terminal.clipboard.contribution#workbench.action.terminal.pasteSelection"), "Paste Selection into Active Terminal").into_owned(),

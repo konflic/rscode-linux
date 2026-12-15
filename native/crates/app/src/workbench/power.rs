@@ -90,7 +90,6 @@ impl Workbench {
         let method = if self.metered.sent.is_none() { "$initializeIsConnectionMetered" } else { "$onDidChangeIsConnectionMetered" };
         self.host.send("ExtHostMeteredConnection", method, vec![json!(metered)]);
         self.metered.sent = Some(metered);
-        crate::update::service(cx).update(cx, |service, cx| service.set_metered(metered, cx));
         self.status_entries.retain(|entry| entry.entry_id != METERED_STATUS_ID);
         if metered {
             self.status_entries.push(StatusEntry {

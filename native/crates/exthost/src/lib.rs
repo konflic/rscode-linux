@@ -8,7 +8,6 @@ pub mod extension_management;
 pub mod extension_validator;
 pub mod frame;
 mod inside;
-pub mod language_packs;
 pub mod main_thread_bulk_edits;
 pub mod main_thread_configuration;
 pub mod main_thread_files;
@@ -27,14 +26,9 @@ pub mod sign;
 pub mod stores;
 pub mod utc;
 pub mod zip;
-#[cfg(windows)]
-pub mod pipe;
 
 use std::io::{Read, Write};
-#[cfg(unix)]
 use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -42,15 +36,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use frame::{Frame, FrameReader, FrameType, encode_frame};
-#[cfg(windows)]
-use pipe::{Listener, Stream};
 
 /// Stops a console child (Bun, ripgrep) of the GUI-subsystem app from opening a console window on Windows.
 pub fn hide_console(command: &mut Command) {
     // CREATE_NO_WINDOW
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    #[cfg(not(windows))]
     let _ = command;
 }
 
@@ -205,13 +194,9 @@ pub struct HostOptions<'a> {
 impl ExtensionHost {
     /// Starts the host and completes the handshake with `init_data` (an `IExtensionHostInitData`).
     pub fn start(options: HostOptions, init_data: &serde_json::Value) -> anyhow::Result<Self> {
-        #[cfg(unix)]
         let socket_path = std::env::temp_dir().join(format!("vscode-gpui-exthost-{}-{}.sock", std::process::id(), unique()));
         // A killed earlier process with the same (reused) pid leaves its socket file; bind fails with EADDRINUSE.
-        #[cfg(unix)]
         let _ = std::fs::remove_file(&socket_path);
-        #[cfg(windows)]
-        let socket_path = PathBuf::from(pipe::random_ipc_handle());
         let mut listener = Listener::bind(&socket_path)?;
 
         let mut command = Command::new(options.runtime.executable());
@@ -345,12 +330,6 @@ fn write_frame(stream: &mut Stream, frame: &Frame) {
     let _ = stream.write_all(&bytes);
 }
 
-#[cfg(windows)]
-fn accept_with_timeout(listener: &mut Listener, timeout: Duration) -> anyhow::Result<Stream> {
-    Ok(listener.accept(Some(timeout))?)
-}
-
-#[cfg(unix)]
 fn accept_with_timeout(listener: &mut Listener, timeout: Duration) -> anyhow::Result<Stream> {
     listener.set_nonblocking(true)?;
     let deadline = std::time::Instant::now() + timeout;
@@ -369,7 +348,6 @@ fn accept_with_timeout(listener: &mut Listener, timeout: Duration) -> anyhow::Re
     }
 }
 
-#[cfg(unix)]
 fn unique() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);

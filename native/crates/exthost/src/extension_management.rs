@@ -580,14 +580,8 @@ fn copy_folder(from: &Path, to: &Path) -> anyhow::Result<()> {
         let kind = child.file_type()?;
         if kind.is_symlink() {
             let link = std::fs::read_link(child.path())?;
-            #[cfg(unix)]
             std::os::unix::fs::symlink(link, &target)?;
             // Node's `fs.symlink` without a type on Windows: a directory link when the target is a directory.
-            #[cfg(windows)]
-            match child.path().is_dir() {
-                true => std::os::windows::fs::symlink_dir(link, &target)?,
-                false => std::os::windows::fs::symlink_file(link, &target)?,
-            }
         } else if kind.is_dir() {
             std::fs::create_dir_all(&target)?;
             copy_folder(&child.path(), &target)?;

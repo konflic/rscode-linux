@@ -330,28 +330,8 @@ fn format_workspace_stats(stats: &WorkspaceStats) -> String {
     output.join("\n")
 }
 
-/// The running machine, as Node's `os` reports it on macOS.
-#[cfg(target_os = "macos")]
-pub fn machine() -> Machine {
-    let sysctl = |key: &str| std::process::Command::new("/usr/sbin/sysctl").args(["-n", key]).output().map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned()).unwrap_or_default();
-    Machine {
-        os_type: "Darwin".into(),
-        arch: node_arch(),
-        release: sysctl("kern.osrelease"),
-        cpu_model: sysctl("machdep.cpu.brand_string"),
-        cpu_count: sysctl("hw.ncpu").parse().unwrap_or_default(),
-        // libuv darwin.c `uv_cpu_info`: hw.cpufrequency, which Apple silicon lacks, else a hard-coded 2.4 GHz.
-        cpu_speed: sysctl("hw.cpufrequency").parse::<u64>().map_or(2400, |hz| hz / 1_000_000),
-        total_memory: sysctl("hw.memsize").parse().unwrap_or_default(),
-        free_memory: crate::workbench::perf_view::free_memory(),
-        load_average: load_average(),
-        vm_hint: virtual_machine_hint(),
-    }
-}
-
 /// The running machine, as Node's `os` reports it on Linux: libuv linux.c reads `/proc/cpuinfo`, `/proc/meminfo`
 /// (`MemAvailable` is the free memory) and cpufreq's `scaling_cur_freq`.
-#[cfg(target_os = "linux")]
 pub fn machine() -> Machine {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let cpuinfo = read("/proc/cpuinfo");
@@ -370,43 +350,12 @@ pub fn machine() -> Machine {
     }
 }
 
-/// The running machine, as Node's `os` reports it on Windows: libuv win/util.c reads the release
-/// (`major.minor.build`) and the processor's name and MHz from the registry, and the memory from
-/// `GlobalMemoryStatusEx`.
-#[cfg(target_os = "windows")]
-pub fn machine() -> Machine {
-    use windows_registry::LOCAL_MACHINE;
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let version = LOCAL_MACHINE.open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-    let release = version.as_ref().ok().and_then(|key| Some(format!("{}.{}.{}", key.get_u32("CurrentMajorVersionNumber").ok()?, key.get_u32("CurrentMinorVersionNumber").ok()?, key.get_string("CurrentBuildNumber").ok()?)));
-    let processor = LOCAL_MACHINE.open(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-    // SAFETY: a zeroed MEMORYSTATUSEX of plain integers.
-    let mut memory: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    memory.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    // SAFETY: `memory` is a MEMORYSTATUSEX with its length set, alive for the call.
-    unsafe { GlobalMemoryStatusEx(&mut memory) };
-    Machine {
-        os_type: "Windows_NT".into(),
-        arch: node_arch(),
-        release: release.unwrap_or_default(),
-        cpu_model: processor.as_ref().ok().and_then(|key| key.get_string("ProcessorNameString").ok()).unwrap_or_default().trim().to_owned(),
-        cpu_count: std::thread::available_parallelism().map_or(0, usize::from),
-        cpu_speed: processor.as_ref().ok().and_then(|key| key.get_u32("~MHz").ok()).map_or(0, u64::from),
-        total_memory: memory.ullTotalPhys as f64,
-        free_memory: memory.ullAvailPhys as f64,
-        load_average: load_average(),
-        vm_hint: virtual_machine_hint(),
-    }
-}
-
 /// The value of the first `key: value` line of a `/proc` file.
-#[cfg(any(target_os = "linux", test))]
 fn proc_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|line| line.split_once(':').filter(|(name, _)| name.trim() == key).map(|(_, value)| value.trim()))
 }
 
 /// A `/proc/meminfo` entry (`MemTotal:  16314764 kB`) in bytes.
-#[cfg(any(target_os = "linux", test))]
 fn proc_kilobytes(meminfo: &str, key: &str) -> f64 {
     proc_field(meminfo, key).and_then(|value| value.trim_end_matches("kB").trim().parse::<f64>().ok()).map_or(0., |kilobytes| kilobytes * 1024.)
 }
@@ -415,13 +364,6 @@ fn node_arch() -> String {
     std::env::consts::ARCH.replace("aarch64", "arm64").replace("x86_64", "x64")
 }
 
-/// Node's `os.loadavg()` is `[0, 0, 0]` on Windows.
-#[cfg(target_os = "windows")]
-fn load_average() -> [f64; 3] {
-    [0.; 3]
-}
-
-#[cfg(unix)]
 fn load_average() -> [f64; 3] {
     let mut load_average = [0f64; 3];
     // SAFETY: getloadavg writes at most the 3 elements it is given.
@@ -441,47 +383,6 @@ fn virtual_machine_hint() -> f64 {
     virtual_count as f64 / external.len() as f64
 }
 
-/// Node's `os.networkInterfaces()` flattened: one entry per IPv4 or IPv6 address with its interface's MAC and
-/// whether it is a loopback (`internal`).
-/// libuv win/util.c `uv_interface_addresses`: the unicast addresses of the adapters that are up; a software
-/// loopback is internal.
-#[cfg(target_os = "windows")]
-fn network_interfaces() -> Vec<(String, bool)> {
-    use windows_sys::Win32::NetworkManagement::IpHelper::{GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH};
-    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
-    use windows_sys::Win32::Networking::WinSock::AF_UNSPEC;
-    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
-    let mut size = 0u32;
-    // SAFETY: a null list asks for the size, written to `size`.
-    unsafe { GetAdaptersAddresses(u32::from(AF_UNSPEC), flags, std::ptr::null(), std::ptr::null_mut(), &mut size) };
-    // u64 words keep the adapter structs aligned.
-    let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
-    let list = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
-    // SAFETY: `buffer` holds the `size` bytes the first call asked for.
-    if unsafe { GetAdaptersAddresses(u32::from(AF_UNSPEC), flags, std::ptr::null(), list, &mut size) } != 0 {
-        return Vec::new();
-    }
-    let mut addresses = Vec::new();
-    let mut adapter = list.cast_const();
-    // SAFETY: the list and every node it links lie in `buffer`, alive while they are read.
-    while let Some(entry) = unsafe { adapter.as_ref() } {
-        adapter = entry.Next;
-        if entry.OperStatus != IfOperStatusUp {
-            continue;
-        }
-        let length = (entry.PhysicalAddressLength as usize).min(6);
-        let mac = (0..6).map(|index| format!("{:02x}", if index < length { entry.PhysicalAddress[index] } else { 0 })).collect::<Vec<_>>().join(":");
-        let mut unicast = entry.FirstUnicastAddress.cast_const();
-        // SAFETY: as above, the unicast list lies in `buffer`.
-        while let Some(address) = unsafe { unicast.as_ref() } {
-            unicast = address.Next;
-            addresses.push((mac.clone(), entry.IfType == IF_TYPE_SOFTWARE_LOOPBACK));
-        }
-    }
-    addresses
-}
-
-#[cfg(unix)]
 fn network_interfaces() -> Vec<(String, bool)> {
     let mut macs: HashMap<String, String> = HashMap::new();
     let mut addresses: Vec<(String, bool)> = Vec::new();
@@ -500,22 +401,10 @@ fn network_interfaces() -> Vec<(String, bool)> {
             }
             let name = std::ffi::CStr::from_ptr(entry.ifa_name).to_string_lossy().into_owned();
             match (*entry.ifa_addr).sa_family as i32 {
-                #[cfg(target_os = "linux")]
                 libc::AF_PACKET => {
                     let link = &*(entry.ifa_addr as *const libc::sockaddr_ll);
                     if link.sll_halen == 6 {
                         macs.insert(name, link.sll_addr[..6].iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(":"));
-                    }
-                }
-                #[cfg(target_os = "macos")]
-                libc::AF_LINK => {
-                    let link = &*(entry.ifa_addr as *const libc::sockaddr_dl);
-                    let start = link.sdl_nlen as usize;
-                    // `sdl_data` is declared 12 bytes but runs past them: the name, then the address.
-                    let data = link.sdl_data.as_ptr() as *const u8;
-                    let bytes: Vec<u8> = (0..link.sdl_alen as usize).map(|index| *data.add(start + index)).collect();
-                    if bytes.len() == 6 {
-                        macs.insert(name, bytes.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(":"));
                     }
                 }
                 libc::AF_INET | libc::AF_INET6 => addresses.push((name, entry.ifa_flags & libc::IFF_LOOPBACK as u32 != 0)),

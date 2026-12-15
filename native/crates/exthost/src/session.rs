@@ -61,7 +61,7 @@ pub fn init_data(paths: &SessionPaths, extensions: &[ScannedExtension], version:
             "appName": crate::product_name(),
             "appHost": "desktop",
             "appRoot": file_uri(paths.app_root),
-            "appLanguage": crate::language_packs::nls().language,
+            "appLanguage": "en",
             "isExtensionTelemetryLoggingOnly": false,
             "appUriScheme": URL_PROTOCOL,
             "globalStorageHome": file_uri(&paths.user_data.join("User/globalStorage")),
@@ -746,14 +746,7 @@ impl Session {
         let message = match handled {
             Some(Ok(value)) => Message::ReplyOk { req, value },
             Some(Err(error)) => Message::ReplyErr { req, error: Some(error) },
-            None if proxy == "MainThreadLocalization" => {
-                let values: Vec<Value> = args.iter().map(|arg| if let Arg::Json(value) = arg { value.clone() } else { Value::Null }).collect();
-                match crate::language_packs::serve_localization(&method, &values) {
-                    Ok(Value::Null) => Message::ReplyOk { req, value: Reply::Empty },
-                    Ok(value) => Message::ReplyOk { req, value: Reply::Json(value) },
-                    Err(error) => Message::ReplyErr { req, error: Some(error) },
-                }
-            }
+            None if proxy == "MainThreadLocalization" => Message::ReplyOk { req, value: Reply::Empty },
             None => Message::ReplyOk { req, value: self.handle_host_request(proxy, &method, &args) },
         };
         self.host.send(rpc::encode(&message));

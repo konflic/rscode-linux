@@ -20,7 +20,7 @@ release=$(jq -er '.release' port/product.json)
 jq -e --arg v "$version" --argjson r "$release" \
   '.version == $v and .release == $r and .applicationName == "rscode" and .quality == "stable"' "$src/product.json" >/dev/null ||
   { echo "Expected stable RSCode $version.$release resources" >&2; exit 1; }
-deb_version=$version.$release+privacy1
+deb_version=$version.$release+privacy2
 dpkg --validate-version "$deb_version"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -36,13 +36,11 @@ install -m755 "$bundle/bin/rscode" "$lib/bin/rscode"
 ln -s ../lib/rscode/bin/rscode "$root/usr/bin/rscode"
 # Keep updates under the package manager's control, as in flake.nix.
 commit=$(git rev-parse HEAD)
-jq --arg commit "$commit" '.commit = $commit | del(.updateUrl, .releaseNotesUrl, .agentsTelemetryAppName)' \
+jq --arg commit "$commit" --arg deb "$deb_version" '.debVersion = $deb | .commit = $commit | del(.updateUrl, .releaseNotesUrl, .agentsTelemetryAppName, .defaultChatAgent, .voiceWsUrl, .builtInExtensionsEnabledWithAutoUpdates) | with_entries(select(.key | test("^(win32|darwin)") | not))' \
   "$src/product.json" >"$app/product.json"
-for pack in port/extensions/language-pack-*; do
-  dest=$app/extensions/${pack##*/}
-  mkdir -p "$dest"
-  cp -r "$pack/package.json" "$pack/translations" "$dest/"
-done
+install -m644 out-exthost/bootstrap-exthost.js "$app/out-exthost/bootstrap-exthost.js"
+install -m644 NOTICE.txt "$app/NOTICE.txt"
+port/tools/linux/english-only "$app"
 install -Dm644 "$bundle/com.rokartur.rscode.desktop" "$root/usr/share/applications/com.rokartur.rscode.desktop"
 install -Dm644 port/AppIcon.png "$root/usr/share/icons/hicolor/512x512/apps/rscode.png"
 install -Dm644 LICENSE.txt "$root/usr/share/doc/rscode/copyright"
@@ -61,10 +59,12 @@ Priority: optional
 Architecture: amd64
 Maintainer: Local Builder <builder@example.invalid>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: $deps, ca-certificates, curl, libvulkan1, libsecret-1-0, libwayland-client0, libx11-xcb1, xdg-utils
+Depends: $deps, ca-certificates, curl, pkexec, libvulkan1, libsecret-1-0, libwayland-client0, libx11-xcb1, xdg-utils
 Recommends: git
-Description: Native Rust code editor with privacy defaults
- Local RSCode build with temporary extension host identifiers and
+Description: RSCode (pure linux edition)
+ English-only editor with temporary extension host identifiers and
  automatic update checks and workspace recommendations disabled by default.
 EOF
-dpkg-deb --root-owner-group -Zxz -z4 --build "$root" "$target/rscode_${deb_version}_amd64.deb"
+deb=rscode_${deb_version}_amd64.deb
+dpkg-deb --root-owner-group -Zxz -z4 --build "$root" "$target/$deb"
+(cd "$target" && sha256sum "$deb" > "$deb.sha256")

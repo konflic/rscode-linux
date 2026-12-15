@@ -40,5 +40,5 @@ pub(crate) fn file(root: &Path, relative: &Path) -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;

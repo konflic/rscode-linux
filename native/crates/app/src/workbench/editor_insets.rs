@@ -170,8 +170,6 @@ impl Workbench {
                     let frame = Bounds { origin: point(px(0.), px(top - visible.start)), size: size(bounds.size.width, px(zone_height)) };
                     let whole_clip = Bounds { origin: point(px(0.), px(0.)), size: bounds.size };
                     clip.place(&view, window, bounds, frame, vec![whole_clip], None, cx);
-                    #[cfg(target_os = "macos")]
-                    view.setHidden(false);
                 },
                 |_, _, _, _| {},
             )

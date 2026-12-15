@@ -603,8 +603,6 @@ impl RipgrepParser {
         // `URI.joinPath(rootFolder, path)` drops the `./` ripgrep puts before each path when it searches `.`.
         let path = bytes_or_text(&data["path"]);
         // ripgrep's JSON paths keep Windows' `\` whatever `--path-separator` says.
-        #[cfg(windows)]
-        let path = path.replace('\\', "/");
         let relative_path = path.strip_prefix("./").unwrap_or(&path).to_string();
         match message["type"].as_str() {
             Some("match") => vec![self.create_text_search_match(data, relative_path)],
@@ -970,7 +968,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn too_many_symlink_loops_search_the_folder_again_without_following_them() {
         let first = [rg_match("a.txt", "foo", 1, &[(0, 3)])];

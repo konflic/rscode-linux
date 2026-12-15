@@ -2,16 +2,9 @@
 //! `checkEnabledState`, the volume, and playback of the upstream mp3 files through NSSound, on Linux through
 //! PipeWire's or PulseAudio's player.
 
-#[cfg(unix)]
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "macos")]
-use objc2::{AnyThread, rc::Retained};
-#[cfg(target_os = "macos")]
-use objc2_app_kit::NSSound;
-#[cfg(target_os = "macos")]
-use objc2_foundation::NSString;
 use serde_json::Value;
 
 pub struct Signal {
@@ -103,29 +96,17 @@ pub fn volume_percent(setting: &Value) -> f64 {
 /// keeps its `HTMLAudioElement`s.
 pub struct SoundPlayer {
     media: PathBuf,
-    #[cfg(target_os = "macos")]
-    sounds: HashMap<&'static str, Retained<NSSound>>,
-    #[cfg(target_os = "linux")]
     players: HashMap<&'static str, std::process::Child>,
-    /// The files MCI opened, each under its own alias.
-    #[cfg(target_os = "windows")]
-    opened: std::collections::HashSet<&'static str>,
 }
 
 impl SoundPlayer {
     pub fn new(app_root: &Path) -> Self {
         SoundPlayer {
             media: app_root.join("src/vs/platform/accessibilitySignal/browser/media"),
-            #[cfg(target_os = "macos")]
-            sounds: HashMap::new(),
-            #[cfg(target_os = "linux")]
             players: HashMap::new(),
-            #[cfg(target_os = "windows")]
-            opened: std::collections::HashSet::new(),
         }
     }
 
-    #[cfg(target_os = "linux")]
     pub fn play(&mut self, file_name: &'static str, volume_percent: f64) {
         use std::process::Command;
         // A replayed sound starts over, as the macOS player's stop and rewind; the kill and wait also reap a player that ended.
@@ -145,48 +126,6 @@ impl SoundPlayer {
         }
     }
 
-    /// MCI's `mpegvideo` device decodes mp3 through Media Foundation; `setaudio` takes the volume in 0..1000.
-    #[cfg(target_os = "windows")]
-    pub fn play(&mut self, file_name: &'static str, volume_percent: f64) {
-        let alias = file_name.replace(['.', '-'], "_");
-        if !self.opened.contains(file_name) {
-            let path = self.media.join(file_name);
-            if let Err(error) = mci(&format!("open \"{}\" type mpegvideo alias {alias}", path.display())) {
-                eprintln!("Error while playing sound: MCI error {error} ({})", path.display());
-                return;
-            }
-            self.opened.insert(file_name);
-        }
-        let volume = (volume_percent * 10.).round() as u32;
-        if let Err(error) = mci(&format!("setaudio {alias} volume to {volume}")).and_then(|()| mci(&format!("play {alias} from 0"))) {
-            eprintln!("Error while playing sound: MCI error {error} ({file_name})");
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn play(&mut self, file_name: &'static str, volume_percent: f64) {
-        if !self.sounds.contains_key(file_name) {
-            let path = NSString::from_str(&self.media.join(file_name).to_string_lossy());
-            let Some(sound) = NSSound::initWithContentsOfFile_byReference(NSSound::alloc(), &path, true) else {
-                eprintln!("Error while playing sound: cannot read {file_name}");
-                return;
-            };
-            self.sounds.insert(file_name, sound);
-        }
-        let sound = &self.sounds[file_name];
-        sound.stop();
-        sound.setCurrentTime(0.);
-        sound.setVolume((volume_percent / 100.) as f32);
-        sound.play();
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn mci(command: &str) -> Result<(), u32> {
-    let command: Vec<u16> = command.encode_utf16().chain([0]).collect();
-    // SAFETY: `command` is a NUL-terminated string alive for the call; no return string or callback window.
-    let error = unsafe { windows_sys::Win32::Media::Multimedia::mciSendStringW(command.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) };
-    if error == 0 { Ok(()) } else { Err(error) }
 }
 
 #[cfg(test)]

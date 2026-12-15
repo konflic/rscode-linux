@@ -421,7 +421,6 @@ impl Workbench {
             Err(error) => eprintln!("[extensions] scanning the user extensions: {error:#}"),
         }
         viewlet.installed = installed;
-        self.sync_language_packs();
         scanned
     }
 

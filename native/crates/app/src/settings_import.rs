@@ -24,14 +24,9 @@ pub struct Source {
 
 /// The editors the import looks for in their user data folders under `home` (Electron's `appData`).
 pub fn sources(home: &Path) -> Vec<Source> {
-    #[cfg(target_os = "macos")]
-    let support = home.join("Library/Application Support");
     // shortcut: ignores XDG_CONFIG_HOME, read it when a user moves ~/.config.
-    #[cfg(target_os = "linux")]
     let support = home.join(".config");
     // %APPDATA% is FOLDERID_RoamingAppData, moved folder included, set at logon.
-    #[cfg(target_os = "windows")]
-    let support = std::env::var_os("APPDATA").map_or_else(|| home.join("AppData").join("Roaming"), PathBuf::from);
     sources_in(home, &support)
 }
 

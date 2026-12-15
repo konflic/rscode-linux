@@ -133,15 +133,8 @@ impl Archive {
             }
             let path = crate::inside::file(&root, Path::new(file_name))?;
             std::fs::write(&path, self.read(entry)?)?;
-            #[cfg(unix)]
             std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(entry.mode))?;
             // libuv's open on Windows keeps only the owner write bit of the mode, as the read-only attribute.
-            #[cfg(windows)]
-            if entry.mode & 0o200 == 0 {
-                let mut permissions = std::fs::metadata(&path)?.permissions();
-                permissions.set_readonly(true);
-                std::fs::set_permissions(&path, permissions)?;
-            }
         }
         Ok(())
     }
@@ -224,12 +217,10 @@ mod tests {
         assert_eq!(archive.read(archive.entry("extension/package.json").unwrap()).unwrap(), b"{}");
         let dir = std::env::temp_dir().join(format!("zip-extract-{}", std::process::id()));
         archive.extract("extension", &dir).unwrap();
-        #[cfg(unix)]
         let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(dir.join("bin/tool")).unwrap().permissions());
         let listed = (dir.join("package.json").is_file(), dir.join("extension.vsixmanifest").exists());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(listed, (true, false));
-        #[cfg(unix)]
         assert_eq!(mode & 0o777, 0o755);
     }
 
@@ -242,7 +233,6 @@ mod tests {
         assert_eq!(error.to_string(), "Error extracting ../../escape. Invalid file.");
     }
 
-    #[cfg(unix)]
     #[test]
     fn writes_nothing_through_a_link_on_the_disk_that_leads_out() {
         let root = std::env::temp_dir().join(format!("zip-link-{}", std::process::id()));

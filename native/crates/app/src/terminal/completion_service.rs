@@ -9,7 +9,7 @@ use super::completion_item::{TerminalCompletion, TerminalCompletionItemKind};
 
 // The resolver reads POSIX paths only and `from_dto` turns a `\` separator away: port/ledger.md M24 row
 // app/src/terminal/completion_service.rs:104.
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
 mod tests;
 
 /// `ITerminalCompletionProvider` as registered; the caller asks the extension host for its completions.
@@ -363,15 +363,8 @@ fn read_children(folder: &str) -> Option<Vec<Child>> {
     Some(children)
 }
 
-#[cfg(unix)]
 fn executable(metadata: &fs::Metadata) -> bool {
     std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o111 != 0
-}
-
-/// terminalCompletionService.ts filters the command position by the executable bit only with Unix-style paths.
-#[cfg(windows)]
-fn executable(_metadata: &fs::Metadata) -> bool {
-    true
 }
 
 /// `getFriendlyPath`: `getUriLabel(uri, { noPrefix: true })`, which on macOS and Linux is the normalized path

@@ -494,7 +494,6 @@ mod tests {
         assert_eq!(prepare_query_lowercase("Ma*in \"x\"#"), "mainx");
     }
 
-    #[cfg(unix)]
     #[test]
     fn too_many_symlink_loops_list_the_folder_again_without_following_them() {
         let lines = |paths: &[&str]| paths.iter().map(|path| path.to_string()).collect::<Vec<_>>();

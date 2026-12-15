@@ -785,7 +785,6 @@ mod tests {
     }
 
     /// `//var/...` is `/var/...` on macOS and Linux, and a folder on UNC host `var` to the check.
-    #[cfg(unix)]
     #[test]
     fn a_search_or_autodetect_folder_on_a_refused_unc_host_is_not_probed() {
         let dir = std::env::temp_dir().join(format!("problem-matcher-unc-{}", std::process::id()));

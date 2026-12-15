@@ -3,7 +3,7 @@
 # at the top, AppRun port/tools/linux/AppRun with the executable's name (added in the image only, the folder stays the
 # archive's). The folder goes in a squashfs behind AppImage's static type 2 runtime, which mounts it with FUSE and
 # starts AppRun; it needs no libfuse on the user's system, only fusermount or fusermount3. It bundles no library: the
-# system libraries are the archive's (port/notes.md milestone 23), and AppRun names the ones missing.
+# system libraries are the archive's, and AppRun names the ones missing.
 # Usage: port/tools/linux/appimage <folder> <executable> <file.AppImage>, on the folder's arch (package-linux runs it).
 # Needs mksquashfs (squashfs-tools) and curl.
 set -euo pipefail

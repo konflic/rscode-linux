@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Keep the English fallback messages in package.nls.json and bundle.l10n.json.
+set -euo pipefail
+app=${1:?expected a staged resources/app directory}
+[[ -f "$app/product.json" && -d "$app/extensions" && -d "$app/node_modules" ]] || exit 1
+find "$app/extensions" -mindepth 1 -maxdepth 1 -type d \( -name 'language-pack-*' -o -name 'vscode-language-pack-*' \) -exec rm -r -- {} +
+find "$app" -type f \( -name 'package.nls.*.json' -o -name 'bundle.l10n.*.json' -o -path '*/typescript/lib/*/diagnosticMessages.generated.json' \) ! -name '*.en.json' -delete

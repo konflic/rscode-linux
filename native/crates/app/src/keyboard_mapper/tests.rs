@@ -198,7 +198,6 @@ fn for_layout_falls_back_to_key_codes() {
 }
 
 /// nativeKeyboardLayout.ts `isUSStandard` on Linux: the layout of the active XKB group.
-#[cfg(target_os = "linux")]
 #[test]
 fn us_standard_is_the_active_xkb_group_on_linux() {
     let raw = raw_mapping("mac_en_us");
@@ -210,7 +209,6 @@ fn us_standard_is_the_active_xkb_group_on_linux() {
 }
 
 /// Electron mishandles OEM keys on Linux outside US Standard (macLinuxKeyboardMapper.ts, microsoft/vscode#23706).
-#[cfg(target_os = "linux")]
 #[test]
 fn electron_accelerators_drop_oem_keys_outside_us_standard_on_linux() {
     let raw = raw_mapping("mac_en_us");

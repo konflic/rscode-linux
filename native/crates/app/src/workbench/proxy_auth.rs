@@ -251,40 +251,8 @@ fn realm_credentials(auth_info: &Value) -> Option<Credentials> {
     serde_json::from_str(&realm).ok()
 }
 
-/// auth.ts's `proxy-credentials://<hash>` entries, encrypted with safeStorage in application storage upstream: Keychain
-/// items here, as the secret storage keeps its secrets (port/notes.md).
-#[cfg(all(target_os = "macos", not(test)))]
-mod stored_credentials {
-    use super::Credentials;
-
-    const SERVICE: &str = "Code - OSS Proxy Credentials";
-    /// errSecItemNotFound.
-    const ITEM_NOT_FOUND: i32 = -25300;
-
-    pub fn read(key: &str) -> Result<Option<Credentials>, String> {
-        match security_framework::passwords::get_generic_password(SERVICE, key) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| error.to_string()),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
-            Err(error) => Err(error.to_string()),
-        }
-    }
-
-    pub fn write(key: &str, credentials: &Credentials) -> Result<(), String> {
-        let bytes = serde_json::to_vec(credentials).map_err(|error| error.to_string())?;
-        security_framework::passwords::set_generic_password(SERVICE, key, &bytes).map_err(|error| error.to_string())
-    }
-
-    pub fn delete(key: &str) -> Result<(), String> {
-        match security_framework::passwords::delete_generic_password(SERVICE, key) {
-            Err(error) if error.code() != ITEM_NOT_FOUND => Err(error.to_string()),
-            _ => Ok(()),
-        }
-    }
-}
-
 /// Tests keep the stored credentials in memory, so the login keychain is never touched; Linux does too, as its secret
 /// storage does.
-#[cfg(any(test, not(target_os = "macos")))]
 mod stored_credentials {
     use std::cell::RefCell;
     use std::collections::HashMap;

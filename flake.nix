@@ -1,5 +1,5 @@
 {
-  description = "VS Code, rebuilt in Rust. No AI. No Account.";
+  description = "RSCode (pure linux edition)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -14,20 +14,20 @@
       forAllSystems =
         f:
         nixpkgs.lib.genAttrs (builtins.attrNames archs) (
-          system: f nixpkgs.legacyPackages.${system} archs.${system} release.hashes.${system}
+          system: f nixpkgs.legacyPackages.${system} archs.${system}
         );
     in
     {
       packages = forAllSystems (
-        pkgs: arch: hash: {
+        pkgs: arch: {
           default = pkgs.stdenv.mkDerivation {
             pname = "rscode";
             inherit (release) version;
 
-            src = pkgs.fetchurl {
-              url = "https://github.com/rokartur/rscode/releases/download/v${release.version}/RSCode-${release.version}-linux-${arch}.tar.gz";
-              inherit hash;
-            };
+            src =
+              let archive = builtins.getEnv "RSCODE_ARCHIVE";
+              in if archive == "" then throw "Set RSCODE_ARCHIVE to the local ${arch} tarball and run nix build --impure"
+                 else builtins.path { path = builtins.toPath archive; name = "RSCode-linux-${arch}.tar.gz"; };
 
             nativeBuildInputs = [
               pkgs.autoPatchelfHook
@@ -77,8 +77,8 @@
             '';
 
             meta = {
-              description = "VS Code, rebuilt in Rust";
-              homepage = "https://github.com/rokartur/rscode";
+              description = "RSCode (pure linux edition)";
+              homepage = "https://github.com/konflic/rscode";
               license = pkgs.lib.licenses.asl20;
               mainProgram = "rscode";
               platforms = builtins.attrNames archs;

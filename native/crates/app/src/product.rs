@@ -1,17 +1,10 @@
-//! platform/product: product.json of the VS Code tree with the port's overlay (port/product.json) over it, or the app
-//! bundle's product.json (package-app merged the overlay into it), read once at startup, with package.json's version
-//! when product.json has none (product.ts). Before `load` (tests, early startup) the overlay alone answers.
+//! Read bundled product metadata or merge the source overlay for development.
 
 use std::path::Path;
 use std::sync::{LazyLock, OnceLock};
 
 use serde_json::Value;
 
-/// Where a packaged app keeps its files: RSCode.app/Contents/Resources/app (package-app), or
-/// resources/app beside the binary in the Linux and Windows folders (package-linux, package-windows), as VS Code's builds.
-#[cfg(target_os = "macos")]
-pub const BUNDLED_APP: &str = "Contents/Resources/app";
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub const BUNDLED_APP: &str = "resources/app";
 
 /// Whether `app_root` is a packaged app's, not the VS Code tree a checkout run reads.
@@ -122,7 +115,7 @@ mod tests {
         assert_eq!(super::name_long(), "RSCode");
         assert_eq!(super::name_short(), "RSCode");
         assert_eq!(super::get("urlProtocol"), "rscode");
-        assert_eq!(super::get("darwinBundleIdentifier"), "com.rokartur.rscode");
+        assert_eq!(super::get("linuxDesktopName"), "com.rokartur.rscode");
         assert!(super::get("version").as_str().is_some_and(|version| version.starts_with("1.150")));
     }
 

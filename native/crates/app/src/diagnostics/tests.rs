@@ -15,13 +15,6 @@ fn write(root: &Path, relative: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// Node's `os.cpus()[0].speed` on Apple silicon, measured on an M1 Max: 2400.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-#[test]
-fn apple_silicon_reports_libuvs_fallback_cpu_speed() {
-    assert_eq!(machine().cpu_speed, 2400);
-}
-
 #[test]
 fn proc_files_give_the_cpu_model_and_memory_in_bytes() {
     let cpuinfo = "processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU\nflags\t\t: fpu vme\n";
@@ -29,24 +22,12 @@ fn proc_files_give_the_cpu_model_and_memory_in_bytes() {
     assert_eq!(proc_kilobytes("MemTotal:       16314764 kB\nMemAvailable:    2048 kB\n", "MemAvailable"), 2048. * 1024.);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn linux_machine_reads_proc() {
     let machine = machine();
     assert_eq!(machine.os_type, "Linux");
     assert!(machine.cpu_count > 0 && machine.total_memory > machine.free_memory && machine.free_memory > 0.);
     assert!(!machine.release.is_empty());
-}
-
-#[cfg(target_os = "windows")]
-#[test]
-fn windows_machine_reads_the_registry_memory_and_adapters() {
-    let machine = machine();
-    assert_eq!(machine.os_type, "Windows_NT");
-    assert!(machine.release.starts_with("10.0."), "{}", machine.release);
-    assert!(!machine.cpu_model.is_empty() && machine.cpu_count > 0);
-    assert!(machine.total_memory > machine.free_memory && machine.free_memory > 0.);
-    assert!(network_interfaces().iter().any(|(_, internal)| *internal), "the loopback adapter");
 }
 
 #[test]

@@ -194,7 +194,6 @@ mod tests {
     /// A workspace whose ripgrep is a script that logs the folder it runs in and lists `marker.json` when the folder
     /// has one, else exits 1 as ripgrep does on no match (the crate tests have no bundled ripgrep). A `vscode-vfs`
     /// folder and a `file` folder, each with a marker; returns the workspace, the log and the `file` folder.
-    #[cfg(unix)]
     fn workspace_with_logging_rg(name: &str) -> (MainThreadWorkspace, PathBuf, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
@@ -217,12 +216,10 @@ mod tests {
     }
 
     /// The folders the stand-in ran in, canonical: `pwd` resolves a symlinked temp dir (macOS `/tmp`).
-    #[cfg(unix)]
     fn searched_folders(log: &Path) -> Vec<PathBuf> {
         std::fs::read_to_string(log).unwrap_or_default().lines().map(|line| std::fs::canonicalize(line).unwrap()).collect()
     }
 
-    #[cfg(unix)]
     fn reply_of(workspace: &mut MainThreadWorkspace, req: u32) -> Value {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         loop {
@@ -238,7 +235,6 @@ mod tests {
     }
 
     /// `$startFileSearch` with no folder named runs ripgrep in the `file` folders only.
-    #[cfg(unix)]
     #[test]
     fn start_file_search_runs_in_file_folders_only() {
         let (mut workspace, log, local) = workspace_with_logging_rg("mtw-file-search");
@@ -250,7 +246,6 @@ mod tests {
     }
 
     /// `$startTextSearch` with no folder named runs ripgrep in the `file` folders only.
-    #[cfg(unix)]
     #[test]
     fn start_text_search_runs_in_file_folders_only() {
         let (mut workspace, log, local) = workspace_with_logging_rg("mtw-text-search");
@@ -261,7 +256,6 @@ mod tests {
     }
 
     /// workspaceContains.ts `checkGlobFileExists` runs ripgrep in the `file` folders only.
-    #[cfg(unix)]
     #[test]
     fn glob_file_exists_runs_in_file_folders_only() {
         let (workspace, log, local) = workspace_with_logging_rg("mtw-glob-exists");
@@ -272,7 +266,6 @@ mod tests {
 
     /// `$checkExists`, which the host calls at startup for a glob `workspaceContains` event, answers whether a file
     /// matches, searching the `file` folders it names.
-    #[cfg(unix)]
     #[test]
     fn check_exists_answers_whether_a_glob_matches() {
         let (mut workspace, log, local) = workspace_with_logging_rg("mtw-check-exists");

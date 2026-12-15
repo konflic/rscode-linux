@@ -4,12 +4,8 @@
 //! other command line goes to the app.
 
 use std::io::{IsTerminal, Read, Write};
-#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -148,11 +144,8 @@ fn spawn_app(argv: &[String], shows_output: bool) -> std::io::Result<std::proces
         false => {
             let mut command = Command::new(&exe);
             command.args(argv).env_clear().envs(env);
-            #[cfg(unix)]
             command.process_group(0);
             // Node's `detached: true` on Windows: DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP.
-            #[cfg(windows)]
-            command.creation_flags(0x8 | 0x200);
             command
         }
     };
@@ -185,15 +178,8 @@ fn random_path(prefix: &str, length: usize) -> PathBuf {
 
 /// stdin.ts `createStdInFile` and wait.ts `createWaitMarkerFileSync`: mode 0600 (vscode-remote-release 9048), and a
 /// new file only, so a planted symlink in the temp folder is not followed.
-#[cfg(unix)]
 fn create_user_only_file(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
-}
-
-/// Node ignores the mode on Windows; the temp folder is the user's own.
-#[cfg(windows)]
-fn create_user_only_file(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new().write(true).create_new(true).open(path)
 }
 
 /// stdin.ts `readFromStdin`: each chunk decoded from the terminal encoding and appended as it arrives, so watchers
@@ -228,26 +214,6 @@ fn terminal_encoding(verbose: bool) -> String {
             }
             encoding
         }
-        #[cfg(windows)]
-        None => {
-            if verbose {
-                println!("Running \"chcp\" to detect terminal encoding...");
-            }
-            // Node's `exec` runs it through cmd.exe, which finds chcp.com; Command only adds `.exe`.
-            let mut command = Command::new("chcp.com");
-            // chcp reports the code page of the console it runs in, so with one attached it must inherit it;
-            // without one, CREATE_NO_WINDOW stops a console window flashing.
-            // SAFETY: GetConsoleWindow takes no arguments and returns a handle or null; no pointers pass.
-            if unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() }.is_null() {
-                exthost::hide_console(&mut command);
-            }
-            let stdout = command.output().map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
-            if verbose && !stdout.is_empty() {
-                println!("Output from \"chcp\" command is: {stdout}");
-            }
-            windows_terminal_encoding(&stdout).unwrap_or_default().to_owned()
-        }
-        #[cfg(unix)]
         None => {
             if verbose {
                 println!("Running \"locale charmap\" to detect terminal encoding...");
@@ -260,27 +226,6 @@ fn terminal_encoding(verbose: bool) -> String {
         println!("Detected raw terminal encoding: {raw}");
     }
     to_iconv_lite_encoding(&raw)
-}
-
-/// terminalEncoding.ts `windowsTerminalEncodings`: the first code page, in key order, that `chcp`'s output contains.
-#[cfg(any(windows, test))]
-fn windows_terminal_encoding(chcp: &str) -> Option<&'static str> {
-    const ENCODINGS: [(&str, &str); 13] = [
-        ("437", "cp437"),
-        ("850", "cp850"),
-        ("852", "cp852"),
-        ("855", "cp855"),
-        ("857", "cp857"),
-        ("860", "cp860"),
-        ("861", "cp861"),
-        ("863", "cp863"),
-        ("865", "cp865"),
-        ("866", "cp866"),
-        ("869", "cp869"),
-        ("936", "cp936"),
-        ("1252", "cp1252"),
-    ];
-    ENCODINGS.iter().find(|(page, _)| chcp.contains(page)).map(|(_, encoding)| *encoding)
 }
 
 /// `resolveTerminalEncoding`'s mapping of the raw name: empty and UTF-8 are `utf8`; others lose every character but
@@ -298,16 +243,6 @@ fn to_iconv_lite_encoding(raw: &str) -> String {
 }
 
 /// stdin.ts `stdinDataListener`: whether a `data` event comes within `timeout`; an end of input is none.
-#[cfg(windows)]
-fn stdin_has_data_within(timeout: Duration) -> bool {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    // A pipe without data blocks the read; the thread ends with the process.
-    std::thread::spawn(move || sender.send(std::io::stdin().read(&mut [0]).is_ok_and(|read| read > 0)));
-    receiver.recv_timeout(timeout).unwrap_or(false)
-}
-
-/// stdin.ts `stdinDataListener`: whether a `data` event comes within `timeout`; an end of input is none.
-#[cfg(unix)]
 fn stdin_has_data_within(timeout: Duration) -> bool {
     let mut poll = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
     // SAFETY: one valid pollfd for the length passed.
@@ -315,52 +250,7 @@ fn stdin_has_data_within(timeout: Duration) -> bool {
     ready > 0 && std::io::stdin().read(&mut [0]).is_ok_and(|read| read > 0)
 }
 
-/// Chromium's `base::RouteStdioToConsole(false)`: output not redirected goes to the console of the process that
-/// started this GUI binary, when it has one.
-#[cfg(windows)]
-pub fn route_stdio_to_console() {
-    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
-    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
-    let redirected = |id: STD_HANDLE| {
-        // SAFETY: GetStdHandle takes a handle id and returns a handle or null; no pointers pass.
-        let handle = unsafe { GetStdHandle(id) };
-        !handle.is_null() && handle != INVALID_HANDLE_VALUE
-    };
-    if redirected(STD_OUTPUT_HANDLE) || redirected(STD_ERROR_HANDLE) {
-        return;
-    }
-    // SAFETY: AttachConsole takes a process id constant; no pointers pass.
-    if unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } == 0 {
-        return;
-    }
-    let name: Vec<u16> = "CONOUT$".encode_utf16().chain([0]).collect();
-    // SAFETY: `name` is NUL-terminated UTF-16, alive for the call; the security and template arguments may be null.
-    let console = unsafe { CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
-    if console == INVALID_HANDLE_VALUE {
-        return;
-    }
-    // SAFETY: a console handle that lives until the process ends.
-    unsafe {
-        SetStdHandle(STD_OUTPUT_HANDLE, console);
-        SetStdHandle(STD_ERROR_HANDLE, console);
-    }
-}
-
-/// `process.stdout.columns` on a console (libuv's visible window width), else 80 (argv.ts `buildHelpMessage`).
-#[cfg(windows)]
-fn terminal_columns() -> usize {
-    use windows_sys::Win32::System::Console::{CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE};
-    // SAFETY: CONSOLE_SCREEN_BUFFER_INFO is plain integers, valid when zeroed.
-    let mut info: CONSOLE_SCREEN_BUFFER_INFO = unsafe { std::mem::zeroed() };
-    // SAFETY: the standard output handle and one info struct for the call to fill.
-    let ok = unsafe { GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &mut info) } != 0;
-    let columns = i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1;
-    if ok && columns > 0 && std::io::stdout().is_terminal() { columns as usize } else { 80 }
-}
-
 /// `process.stdout.columns` on a terminal, else 80 (argv.ts `buildHelpMessage`).
-#[cfg(unix)]
 fn terminal_columns() -> usize {
     let mut size = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: TIOCGWINSZ writes one winsize to the pointer.
@@ -371,14 +261,6 @@ fn terminal_columns() -> usize {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-
-    #[test]
-    fn chcp_output_maps_to_the_windows_terminal_encoding() {
-        assert_eq!(super::windows_terminal_encoding("Active code page: 852\r\n"), Some("cp852"));
-        assert_eq!(super::windows_terminal_encoding("Aktywna strona kodowa: 1252"), Some("cp1252"));
-        assert_eq!(super::windows_terminal_encoding("Active code page: 65001"), None);
-        assert_eq!(super::windows_terminal_encoding(""), None);
-    }
 
     #[test]
     fn terminal_encodings_map_to_iconv_lite_names() {

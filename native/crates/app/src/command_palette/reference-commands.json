@@ -1482,9 +1482,7 @@
 		"workbench.action.openIssueReporter": "Help: Report Issue...",
 		"workbench.action.reportPerformanceIssueUsingReporter": "Help: Report Performance Issue...",
 		"workbench.extensions.installMissingDependencies": "Extensions: Install Missing Dependencies",
-		"workbench.action.toggleLockedScrolling": "View: Toggle Locked Scrolling Across Editors",
-		"workbench.action.configureLocale": "Configure Display Language",
-		"workbench.action.clearLocalePreference": "Clear Display Language Preference"
+		"workbench.action.toggleLockedScrolling": "View: Toggle Locked Scrolling Across Editors"
 	},
 	"commandPalette": [
 		{
@@ -12068,18 +12066,6 @@
 			"categoryKey": "vs/platform/action/common/actionCommonCategories#view",
 			"description": "Synchronize Scrolling Editors",
 			"descriptionKey": "vs/workbench/contrib/scrollLocking/browser/scrollLocking#synchronizeScrolling"
-		},
-		{
-			"id": "workbench.action.configureLocale",
-			"title": "Configure Display Language",
-			"titleKey": "vs/workbench/contrib/localization/common/localizationsActions#configureLocale",
-			"description": "Changes the locale of VS Code based on installed language packs. Common languages include French, Chinese, Spanish, Japanese, German, Korean, and more.",
-			"descriptionKey": "vs/workbench/contrib/localization/common/localizationsActions#configureLocaleDescription"
-		},
-		{
-			"id": "workbench.action.clearLocalePreference",
-			"title": "Clear Display Language Preference",
-			"titleKey": "vs/workbench/contrib/localization/common/localizationsActions#clearDisplayLanguage"
 		}
 	],
 	"commandsWithArgs": [

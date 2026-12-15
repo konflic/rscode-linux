@@ -6,20 +6,10 @@ use std::time::Duration;
 
 use anyhow::bail;
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(test)]
 mod proxy_rules;
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "linux")]
 use linux::{lookup_kerberos_authorization, resolve_proxy_with, send};
-#[cfg(target_os = "windows")]
-use windows::{lookup_kerberos_authorization, resolve_proxy_with, send};
-#[cfg(target_os = "macos")]
-use macos::{lookup_kerberos_authorization, resolve_proxy_with, send};
 
 /// Electron's `session.setProxy({ proxyRules, proxyBypassRules })`; never set means the system settings.
 static SESSION_PROXY: Mutex<Option<SessionProxy>> = Mutex::new(None);

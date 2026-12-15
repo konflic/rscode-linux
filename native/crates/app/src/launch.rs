@@ -3,12 +3,9 @@
 //! arguments and working directory to it and exits.
 
 use std::io::{BufRead, BufReader, Write};
-#[cfg(unix)]
 use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 use std::path::{Path, PathBuf};
 
-#[cfg(windows)]
-use exthost::pipe::{Listener, Stream};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::App;
@@ -42,16 +39,10 @@ fn windows_pipe_name(user_data: &Path, version: &str) -> PathBuf {
 /// removed then, as main.ts does on `ECONNREFUSED`).
 pub fn send_to_running_instance(socket: &Path, args: &[String], cwd: &Path) -> bool {
     let Ok(mut stream) = Stream::connect(socket) else {
-        #[cfg(unix)]
         let _ = std::fs::remove_file(socket);
         return false;
     };
     // main.ts `windowsAllowSetForegroundWindow`: the running instance may bring its window to the front.
-    #[cfg(windows)]
-    if let Ok(pid) = stream.server_process_id() {
-        // SAFETY: takes a process id; no pointers pass.
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid) };
-    }
     let launched_from_cli = std::env::var("VSCODE_CLI").is_ok_and(|cli| cli == "1");
     let message = json!({ "args": args, "cwd": cwd, "launchedFromCli": launched_from_cli });
     if writeln!(stream, "{message}").is_err() {
@@ -79,10 +70,7 @@ pub fn listen(socket: &Path) -> Option<UnboundedReceiver<Launch>> {
         .name("launch".into())
         .spawn(move || {
             loop {
-                #[cfg(unix)]
                 let accepted = listener.accept().map(|(stream, _)| stream);
-                #[cfg(windows)]
-                let accepted = listener.accept(None);
                 let Ok(stream) = accepted else { continue };
                 let mut line = String::new();
                 let mut reader = BufReader::new(&stream);
@@ -161,7 +149,6 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let socket = socket_path(&dir);
         assert!(!send_to_running_instance(&socket, &[], &dir), "nothing listens yet");
-        #[cfg(unix)]
         {
             std::fs::write(&socket, "").unwrap();
             assert!(!send_to_running_instance(&socket, &[], &dir));
