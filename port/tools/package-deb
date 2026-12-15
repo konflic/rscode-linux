@@ -36,7 +36,7 @@ install -m755 "$bundle/bin/rscode" "$lib/bin/rscode"
 ln -s ../lib/rscode/bin/rscode "$root/usr/bin/rscode"
 # Keep updates under the package manager's control, as in flake.nix.
 commit=$(git rev-parse HEAD)
-jq --arg commit "$commit" --arg deb "$deb_version" '.debVersion = $deb | .commit = $commit | del(.updateUrl, .releaseNotesUrl, .agentsTelemetryAppName, .defaultChatAgent, .voiceWsUrl, .builtInExtensionsEnabledWithAutoUpdates) | with_entries(select(.key | test("^(win32|darwin)") | not))' \
+jq --arg commit "$commit" --arg deb "$deb_version" '.debVersion = $deb | .commit = $commit | .date = (now | todateiso8601) | del(.updateUrl, .releaseNotesUrl, .agentsTelemetryAppName, .defaultChatAgent, .voiceWsUrl, .builtInExtensionsEnabledWithAutoUpdates) | with_entries(select(.key | test("^(win32|darwin)") | not))' \
   "$src/product.json" >"$app/product.json"
 install -m644 out-exthost/bootstrap-exthost.js "$app/out-exthost/bootstrap-exthost.js"
 install -m644 NOTICE.txt "$app/NOTICE.txt"
