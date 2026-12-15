@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 mod linux;
-pub use linux::{current_key_event, current_layout_info, current_raw_mapping, xkb_key_code};
+pub use linux::{current_key_event, current_layout_info, current_raw_mapping};
 
 /// A native key down: its DOM `code` and modifiers, as `StandardKeyboardEvent` reads them.
 #[derive(Clone, Copy, Debug)]
@@ -46,20 +46,9 @@ fn stringify(value: &Value) -> String {
 mod tests {
     use super::*;
 
-    /// Without an X display native-keymap gives no layout and an empty map; Xvfb starts with the `evdev` rules and
-    /// the `us` layout.
     #[test]
-    fn layout_and_raw_mapping_come_from_the_x_server() {
-        if std::env::var_os("DISPLAY").is_none() {
-            assert_eq!((current_layout_info(), current_raw_mapping()), (Value::Null, json!({})));
-            return;
-        }
-        let layout = current_layout_info();
-        assert_eq!((&layout["rules"], &layout["layout"], &layout["group"]), (&json!("evdev"), &json!("us"), &json!(0)));
-        let mapping = current_raw_mapping();
-        assert_eq!(mapping["KeyA"], json!({ "value": "a", "withShift": "A", "withAltGr": "a", "withShiftAltGr": "A", "withLevel5": "a", "withLevel3Level5": "a" }));
-        assert_eq!(mapping["Digit1"]["withShift"], "!");
-        assert_eq!(mapping["ShiftLeft"]["value"], "");
+    fn no_wayland_keyboard_uses_the_fallback_mapper() {
+        assert_eq!((current_layout_info(), current_raw_mapping()), (Value::Null, json!({})));
     }
 
     #[test]

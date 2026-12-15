@@ -16,8 +16,7 @@ const HTML_FORMAT: &str = if cfg!(target_os = "macos") {
 } else {
     "text/html"
 };
-/// What Chromium's clipboard writer puts before the HTML: macOS's `<meta charset>`, the X11 and Ozone writers'
-/// content-type `<meta>`.
+/// The content type Chromium adds to HTML on Linux.
 const HTML_PREFIX: &str = if cfg!(target_os = "macos") { "<meta charset='utf-8'>" } else { "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">" };
 
 /// `writeResources`: the files' URIs, one per line, replace the clipboard; an empty list leaves it.
@@ -81,7 +80,7 @@ pub fn distinct_parents(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.iter().filter(|path| !inside_another(path)).cloned().collect()
 }
 
-/// Chromium's Linux clipboard (X11 and Ozone): each format is its own MIME type beside the text, here through GPUI's
+/// Chromium's Linux clipboard: each format is its own MIME type beside the text, here through GPUI's
 /// selection owner. The find text is macOS-only upstream too: clipboardService.ts reads and writes it only
 /// `if (isMacintosh)`.
 #[cfg(all(not(test), target_os = "linux"))]

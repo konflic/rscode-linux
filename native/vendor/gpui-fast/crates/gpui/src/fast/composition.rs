@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! front  GPUI overlay   deferred and window-level draws
-//!        native surface  WKWebView / WebView2 / wl_subsurface / X11 child
+//!        native surface  WKWebView / WebView2 / wl_subsurface
 //! back   GPUI base       the root view
 //! ```
 //!

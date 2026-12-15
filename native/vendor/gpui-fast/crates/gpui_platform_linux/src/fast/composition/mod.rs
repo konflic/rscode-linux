@@ -1,13 +1,9 @@
 //! Window composition (zed-industries/zed#62379): native views between
-//! GPUI's base content and its overlays, on Wayland and X11.
+//! GPUI's base content and its overlays, on Wayland.
 
 #[cfg(feature = "wayland")]
 pub(crate) mod wayland;
-#[cfg(feature = "x11")]
-pub(crate) mod x11;
 
-#[cfg(feature = "x11")]
-mod occluders;
 
 use gpui::{ComposedSceneLayer, Scene};
 

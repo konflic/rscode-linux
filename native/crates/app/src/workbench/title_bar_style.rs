@@ -26,7 +26,7 @@ pub fn window_options_decorations(native_title_bar: bool) -> Option<WindowDecora
 }
 
 /// Whether the workbench draws the window's frame: on Linux when the window got client decorations, which can differ
-/// from what it asked for (X11 without a compositor keeps the server's, a Wayland compositor without
+/// from what it asked for (a Wayland compositor without
 /// xdg-decoration gives the client's).
 pub fn draws_window_frame(window: &Window) -> bool {
     cfg!(target_os = "linux") && matches!(window.window_decorations(), Decorations::Client { .. })
@@ -152,7 +152,7 @@ impl super::Workbench {
     }
 }
 
-/// GPUI reports a decorations mode change (X11 `request_decorations`, a Wayland xdg-decoration configure) as an
+/// GPUI reports a decorations mode change (a Wayland xdg-decoration configure) as an
 /// appearance change, which redraws nothing by itself: the title bar is a cached part view. Tiling comes with a resize.
 pub fn refresh_on_decorations_change(window: &Window) {
     if cfg!(target_os = "linux") {

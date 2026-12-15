@@ -121,7 +121,7 @@ impl Workbench {
         cx.spawn_in(window, async move |workbench, cx| {
             let mut handshake_done = false;
             while let Some(line) = status_lines.next().await {
-                // A test run ends the app from the main thread: exit() elsewhere ran the atexit handlers and the X11,
+                // A test run ends the app from the main thread: exit() elsewhere ran the atexit handlers and the
                 // GTK and Vulkan destructors under the main thread's loop, a SIGSEGV now and then (issue 181).
                 if let Some(code) = line.strip_prefix(TESTS_EXIT_PREFIX) {
                     std::process::exit(code.parse().expect("an exit code"));

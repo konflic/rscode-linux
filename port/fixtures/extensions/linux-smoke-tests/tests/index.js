@@ -1,4 +1,4 @@
-// The Linux build under Xvfb: port/tools/linux/smoke opens a git repository copy of port/fixtures/workspace.
+// The Wayland build under headless Sway: port/tools/linux/smoke opens a git repository copy of port/fixtures/workspace.
 const assert = require('assert');
 const fs = require('fs');
 const vscode = require('vscode');

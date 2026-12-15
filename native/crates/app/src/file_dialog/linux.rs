@@ -64,7 +64,7 @@ fn prompt(cx: &App, request: impl AsyncFnOnce(Option<WindowIdentifier>) -> ashpd
     receiver
 }
 
-/// `targetWindowId` is the active window; Wayland needs its surface and display, X11 its id.
+/// `targetWindowId` is the active window; Wayland needs its surface and display.
 async fn window_identifier(cx: &mut AsyncApp) -> Option<WindowIdentifier> {
     let active = cx.update(|cx| cx.active_window())?;
     let (window, display) = cx

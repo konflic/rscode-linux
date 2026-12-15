@@ -118,5 +118,4 @@ jobs:
           build-exthost: false
       - name: cargo test
         working-directory: native
-        # The dialog, keyboard and system-wide keybinding tests open X11 windows; GPUI's headless renderer uses Mesa's Vulkan.
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' cargo test --workspace --locked --no-fail-fast --lib --bins --tests
+        run: cargo test --workspace --locked --no-fail-fast --lib --bins --tests

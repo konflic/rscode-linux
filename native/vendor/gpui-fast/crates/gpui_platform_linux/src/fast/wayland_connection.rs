@@ -9,8 +9,7 @@
 //! I/O errors from flushing and reading; and libwayland refuses to prepare a
 //! read on a broken connection, so the source asks to be dispatched again
 //! without sleeping. A closed socket was already an I/O error and ended the
-//! loop. The source's callback now returns the connection's error, as the X11
-//! client's does for a lost X server, and `LinuxPlatform::run` quits.
+//! loop. The source's callback now returns the connection's error, and `LinuxPlatform::run` quits.
 
 use calloop::{InsertError, LoopHandle, RegistrationToken};
 use calloop_wayland_source::WaylandSource;

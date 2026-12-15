@@ -1,6 +1,6 @@
 # Local Linux build and test image for x86_64 and aarch64.
-# Packages: GPUI's Linux platform (wu script/linux: xkbcommon, wayland, x11/xcb, fontconfig, freetype, vulkan, alsa),
-# WebKitGTK 4.1 and libsecret for the webview and secrets, Xvfb, sway and grim (a headless Wayland session and its screenshots) and Mesa's Vulkan driver to run the app headless,
+# Packages: GPUI's Linux platform (wu script/linux: xkbcommon, wayland, fontconfig, freetype, vulkan, alsa),
+# WebKitGTK 4.1 and libsecret for the webview and secrets, Sway and grim (a headless Wayland session and its screenshots) and Mesa's Vulkan driver to run the app headless,
 # squashfs-tools for port/tools/package-linux's AppImage, jq for port/tools/fetch-builtin-extensions, ripgrep for the
 # output filters of commands run here, cmake for wasmtime-c-api-impl (tree-sitter's wasm grammars).
 FROM rust:1.100.0-slim-trixie AS rust
@@ -11,10 +11,10 @@ COPY --from=rust /usr/local/rustup /usr/local/rustup
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential pkg-config clang cmake ca-certificates curl patch libsqlite3-dev python3 \
-      libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev \
+      libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev xkb-data \
       libvulkan1 mesa-vulkan-drivers libssl-dev libzstd-dev libdbus-1-dev \
       libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev dpkg-dev unzip xz-utils \
-      xvfb xauth sway grim git file squashfs-tools jq ripgrep \
+      sway grim git file squashfs-tools jq ripgrep \
     && rm -rf /var/lib/apt/lists/*
 
 # cargo-gc, so builds run as `cargo gc <cmd>` here too and the target volume stays bounded.

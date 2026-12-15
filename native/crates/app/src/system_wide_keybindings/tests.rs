@@ -16,7 +16,7 @@ fn user_items(entries: serde_json::Value) -> Vec<Item> {
 }
 
 fn candidate(accelerator: &str, key: &str, command: &str, args: Option<serde_json::Value>, has_when: bool) -> Candidate {
-    Candidate { accelerator: accelerator.into(), chord: parse_keybinding(key)[0], command: command.into(), args, user_settings_label: key.into(), has_when }
+    Candidate { accelerator: accelerator.into(), command: command.into(), args, user_settings_label: key.into(), has_when }
 }
 
 fn rejection(command: &str, label: &str) -> Rejection {
@@ -149,44 +149,6 @@ fn a_trigger_reads_the_current_binding_with_its_args() {
     assert_eq!(service.binding("Control+Cmd+B"), None);
 }
 
-/// Chromium's X11 listener: a grab another client holds fails, a press of a grabbed key (with Num Lock on too)
-/// reaches the receiver. Runs under Xvfb; without an X display every registration fails.
-#[test]
-fn x11_grabs_fail_when_taken_and_report_presses() {
-    use futures::StreamExt as _;
-    use x11rb::connection::Connection as _;
-    use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ModMask};
-    use x11rb::protocol::xtest::ConnectionExt as _;
-    use x11rb::wrapper::ConnectionExt as _;
-
-    let (sender, mut presses) = futures::channel::mpsc::unbounded();
-    let mut hot_keys = super::HotKeys::new(sender);
-    // Not Ctrl+Alt+F<n>: XKB's XF86Switch_VT actions keep those presses from every client.
-    let k = candidate("Ctrl+Alt+K", "ctrl+alt+k", "cmd", None, false);
-    if std::env::var_os("DISPLAY").is_none() {
-        assert!(!hot_keys.register(&k));
-        return;
-    }
-    let (other, screen) = x11rb::connect(None).unwrap();
-    let root = other.setup().roots[screen].root;
-    let j = candidate("Ctrl+Alt+J", "ctrl+alt+j", "cmd", None, false);
-    let j_key = crate::keyboard_layout::xkb_key_code("KeyJ").unwrap() as u8;
-    other.grab_key(false, root, ModMask::CONTROL | ModMask::M1, j_key, GrabMode::ASYNC, GrabMode::ASYNC).unwrap().check().unwrap();
-    assert!(!hot_keys.register(&j));
-
-    assert!(hot_keys.register(&k));
-    let keys = ["ControlLeft", "AltLeft", "NumLock", "KeyK"].map(|code| crate::keyboard_layout::xkb_key_code(code).unwrap() as u8);
-    for key in keys {
-        other.xtest_fake_input(x11rb::protocol::xproto::KEY_PRESS_EVENT, key, 0, root, 0, 0, 0).unwrap();
-    }
-    for key in keys.into_iter().rev() {
-        other.xtest_fake_input(x11rb::protocol::xproto::KEY_RELEASE_EVENT, key, 0, root, 0, 0, 0).unwrap();
-    }
-    other.sync().unwrap();
-    let id = futures::executor::block_on(presses.next()).unwrap();
-    assert_eq!(hot_keys.accelerator(id), Some("Ctrl+Alt+K"));
-}
-
 /// xdg_shortcut.cc `AcceleratorToXdgShortcut`.
 #[test]
 fn xdg_triggers_name_the_modifiers_in_chromium_order() {
@@ -218,7 +180,7 @@ fn portal_binds_the_accelerators_and_reports_activations() {
 
     let (sender, mut presses) = futures::channel::mpsc::unbounded();
     let client = zbus::connection::Builder::address(address.as_str()).build();
-    let mut hot_keys = super::HotKeys::Portal(super::linux::PortalShortcuts::new(client, sender));
+    let mut hot_keys = super::HotKeys::with_connection(client, sender);
     assert!(hot_keys.register(&candidate("Ctrl+Alt+K", "ctrl+alt+k", "cmd", None, false)));
 
     let (session, shortcuts) = bound.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
@@ -231,7 +193,7 @@ fn portal_binds_the_accelerators_and_reports_activations() {
     daemon.kill().unwrap();
 }
 
-/// The org.freedesktop.portal.GlobalShortcuts calls `PortalShortcuts` makes, answered at once on the Request path.
+/// The org.freedesktop.portal.GlobalShortcuts calls `HotKeys` makes, answered at once on the Request path.
 mod fake_portal {
     use std::collections::HashMap;
 

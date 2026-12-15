@@ -2011,7 +2011,6 @@ impl Window {
                 not(any(target_os = "linux", target_os = "freebsd")),
                 allow(unused_variables)
             )]
-            icon,
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             tabbing_identifier,
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
@@ -2056,7 +2055,6 @@ impl Window {
                 display_id,
                 window_min_size,
                 app_id: app_id.clone(),
-                icon,
                 #[cfg(target_os = "macos")]
                 tabbing_identifier,
                 #[cfg(target_os = "macos")]
@@ -3258,7 +3256,7 @@ impl Window {
         self.display_id
     }
 
-    /// Return the `WindowBounds` excluding insets (Wayland and X11)
+    /// Return the `WindowBounds` excluding insets (Wayland)
     pub fn inner_window_bounds(&self) -> WindowBounds {
         self.platform_window.inner_window_bounds()
     }
@@ -3756,20 +3754,20 @@ impl Window {
         self.platform_window.zoom();
     }
 
-    /// Opens the native title bar context menu, useful when implementing client side decorations (Wayland and X11)
+    /// Opens the native title bar context menu, useful when implementing client side decorations (Wayland)
     pub fn show_window_menu(&self, position: Point<Pixels>) {
         self.platform_window.show_window_menu(position)
     }
 
     /// Handle window movement for Linux and macOS.
-    /// Tells the compositor to take control of window movement (Wayland and X11)
+    /// Tells the compositor to take control of window movement (Wayland)
     ///
     /// Events may not be received during a move operation.
     pub fn start_window_move(&self) {
         self.platform_window.start_window_move()
     }
 
-    /// When using client side decorations, set this to the width of the invisible decorations (Wayland and X11)
+    /// When using client side decorations, set this to the width of the invisible decorations (Wayland)
     pub fn set_client_inset(&mut self, inset: Pixels) {
         self.client_inset = Some(inset);
         self.platform_window.set_client_inset(inset);
@@ -3785,7 +3783,7 @@ impl Window {
         self.client_inset
     }
 
-    /// Returns whether the title bar window controls need to be rendered by the application (Wayland and X11)
+    /// Returns whether the title bar window controls need to be rendered by the application (Wayland)
     pub fn window_decorations(&self) -> Decorations {
         self.platform_window.window_decorations()
     }

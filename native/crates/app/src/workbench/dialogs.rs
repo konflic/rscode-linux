@@ -1,6 +1,4 @@
-//! workbench/services/dialogs and the dialog handler contribution (dialog.contribution.ts): `window.dialogStyle`
-//! picks the native message box or the custom dialog, and `workbench.action.showAboutDialog` with
-//! `createNativeAboutDialogDetails`.
+//! Workbench message boxes and the About dialog.
 
 use futures::channel::oneshot;
 use gpui::{Context, PromptLevel, Window};
@@ -16,11 +14,6 @@ impl Workbench {
             workbench.show_about_dialog(window, cx);
             Outcome::done()
         });
-    }
-
-    /// `useCustomDialog`: `window.dialogStyle` is `custom`.
-    pub(crate) fn uses_custom_dialogs(&self) -> bool {
-        self.setting("window.dialogStyle") == "custom"
     }
 
     /// The browser dialog handler's `prompt` for a message box: the severity's codicon, the message, the detail, the
@@ -47,19 +40,19 @@ impl Workbench {
 
     /// `dialogService.about`: the product name and its details with Copy and OK; Copy puts the details on the clipboard.
     fn show_about_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let details = about_details(&os_properties());
-        let answer = dialog::show_message_box(window, crate::dialog::InTests::Refuse, PromptLevel::Info, crate::product::name_long(), Some(&format!("\n{details}")), &["Copy", "OK"], None, cx);
+        let (title, details) = about_details(crate::product::get("debVersion").as_str());
+        let answer = dialog::show_message_box(window, crate::dialog::InTests::Refuse, PromptLevel::Info, &title, Some(&format!("\n{details}")), &["Copy", "OK"], None, cx);
         cx.spawn(async move |_, cx| {
             if let Ok((0, _)) = answer.await {
-                let _ = cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(details)));
+                let _ = cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("{title}\n{details}"))));
             }
         })
         .detach();
     }
 }
 
-/// `IOSProperties` as Node's `os` gives them: type, arch and release.
-fn os_properties() -> (String, String, String) {
+/// Linux architecture and kernel release.
+fn os_properties() -> (String, String) {
     // SAFETY: uname fills the zeroed struct with NUL-terminated strings.
     let release = unsafe {
         let mut name: libc::utsname = std::mem::zeroed();
@@ -71,22 +64,20 @@ fn os_properties() -> (String, String, String) {
         "x86_64" => "x64",
         other => other,
     };
-    ("Darwin".into(), arch.into(), release)
+    (arch.into(), release)
 }
 
 /// `createNativeAboutDialogDetails`: the version, commit, date and OS.
 // Product decision: no Electron, ElectronBuildId, Chromium, Node.js or V8 lines (the port has no Electron) and no
 // @github/copilot lines (AI removed).
-fn about_details((os_type, arch, release): &(String, String, String)) -> String {
+fn about_details(deb_version: Option<&str>) -> (String, String) {
+    let title = format!("{} (Pure Linux Edition)", crate::product::name_long());
+    let (arch, release) = os_properties();
     let product = |key: &str| crate::product::get(key).as_str().filter(|value| !value.is_empty()).map(str::to_owned);
-    let version = crate::product::display_version();
-    let version = match product("darwinUniversalAssetId") {
-        Some(_) => format!("{version} (Universal)"),
-        None => version,
-    };
+    let version = deb_version.filter(|v| !v.is_empty()).map(str::to_owned).unwrap_or_else(crate::product::display_version);
     let commit = product("commit").unwrap_or_else(|| "Unknown".into());
     let date = product("date").unwrap_or_else(|| "Unknown".into());
-    format!("Version: {version}\nCommit: {commit}\nDate: {date}\nOS: {os_type} {arch} {release}")
+    (title, format!("Version: {version}\nCommit: {commit}\nDate: {date}\nOS: Linux {arch} {release}"))
 }
 
 #[cfg(test)]
@@ -94,13 +85,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn about_details_name_version_commit_date_and_os() {
+    fn about_details_show_linux_edition_and_package_version() {
         crate::product::load(std::path::Path::new(env!("VSCODE_SRC")), false);
-        let details = about_details(&("Test OS".into(), "test-arch".into(), "1.0".into()));
+        let (title, details) = about_details(Some("1.150.0.1+privacy7"));
+        assert_eq!(title, "RSCode (Pure Linux Edition)");
         let lines: Vec<&str> = details.lines().collect();
+        assert_eq!(lines[..3], ["Version: 1.150.0.1+privacy7", "Commit: Unknown", "Date: Unknown"]);
+        assert!(lines[3].starts_with("OS: Linux "));
         let release = crate::product::get("release").as_u64().unwrap();
-        assert_eq!(lines[0], format!("Version: 1.150.0.{release}"));
-        assert_eq!(&lines[1..], ["Commit: Unknown", "Date: Unknown", "OS: Test OS test-arch 1.0"]);
+        assert_eq!(about_details(None).1.lines().next().unwrap(), format!("Version: 1.150.0.{release}"));
     }
 
     #[gpui::test]

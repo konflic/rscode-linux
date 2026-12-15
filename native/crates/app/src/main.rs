@@ -132,23 +132,6 @@ mod user_data_profile;
 mod windows_state;
 mod workbench;
 mod workspace_trust;
-mod x11;
-
-/// The display server GPUI's Linux platform picks before it connects: Wayland, then X11, else headless
-/// (gpui_platform_linux `current_platform` and `select_backend`), as gpui's `guess_compositor` did before gpui-fast dropped it.
-pub(crate) fn guess_compositor() -> &'static str {
-    let environment = gpui::GraphicalEnvironment::detect();
-    let is_set = |value: &Option<std::ffi::OsString>| value.as_ref().is_some_and(|value| !value.is_empty());
-    if std::env::var_os("GPUI_HEADLESS").is_some() {
-        "headless"
-    } else if is_set(&environment.wayland_display) {
-        "Wayland"
-    } else if is_set(&environment.x11_display) {
-        "X11"
-    } else {
-        "headless"
-    }
-}
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -215,6 +198,9 @@ fn main() -> anyhow::Result<()> {
     }
     if launch::send_to_running_instance(&socket, &args, &working_dir) {
         return Ok(());
+    }
+    if std::env::var_os("GPUI_HEADLESS").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none_or(|display| display.is_empty()) {
+        anyhow::bail!("RSCode requires a Wayland session. Sign in to a Wayland desktop and try again.");
     }
     let launches = launch::listen(&socket);
     let screenshot = flag_value("--screenshot").map(PathBuf::from);

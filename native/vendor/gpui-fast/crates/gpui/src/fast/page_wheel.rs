@@ -107,7 +107,6 @@ impl ListWheelScroll {
 }
 
 pub(crate) fn inspector_depth_delta(delta: ScrollDelta) -> f32 {
-    // This should be kept in sync with SCROLL_LINES in x11 platform.
     const SCROLL_LINES: f32 = 3.0;
     const SCROLL_PIXELS_PER_LAYER: f32 = 36.0;
     match delta {

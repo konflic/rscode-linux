@@ -803,7 +803,7 @@ impl PlatformWindow for TestWindow {
         self.0.lock().decorations
     }
 
-    // A platform that honors the request and reports it as an appearance change, as X11 with a compositor does.
+    // A platform that honors the request and reports it as an appearance change.
     fn request_decorations(&self, decorations: WindowDecorations) {
         self.simulate_decorations_change(match decorations {
             WindowDecorations::Client => Decorations::Client { tiling: Tiling::default() },

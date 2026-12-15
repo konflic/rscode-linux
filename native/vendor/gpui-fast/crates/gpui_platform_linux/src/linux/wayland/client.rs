@@ -775,6 +775,7 @@ impl WaylandClientStatePtr {
         let changed = if let Some(keymap_state) = &state.keymap_state {
             let layout_idx = keymap_state.serialize_layout(xkbcommon::xkb::STATE_LAYOUT_EFFECTIVE);
             let keymap = keymap_state.get_keymap();
+            crate::KEYMAP.replace(Some((keymap.clone(), layout_idx)));
             let layout_name = keymap.layout_get_name(layout_idx);
             let changed = layout_name != state.keyboard_layout.name();
             if changed {
@@ -891,6 +892,7 @@ pub(crate) struct WaylandConnection(Rc<RefCell<WaylandClientState>>);
 
 impl Drop for WaylandConnection {
     fn drop(&mut self) {
+        crate::KEYMAP.take();
         let (loop_handle, registrations) = {
             let mut state = self.0.borrow_mut();
             (

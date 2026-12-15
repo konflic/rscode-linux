@@ -40,8 +40,6 @@
               pkgs.glib
               pkgs.glib-networking
               pkgs.gtk3
-              pkgs.libx11
-              pkgs.libxcb
               pkgs.libxkbcommon
               pkgs.openssl
               pkgs.sqlite

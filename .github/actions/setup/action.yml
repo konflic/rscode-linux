@@ -19,7 +19,7 @@ runs:
   steps:
     - name: System packages
       if: runner.os == 'Linux'
-      # port/tools/linux/Dockerfile's list; source mode (clippy) skips Mesa Vulkan, Xvfb and node native module headers.
+      # port/tools/linux/Dockerfile's list; source mode (clippy) skips Mesa Vulkan, Sway and node native module headers.
       shell: bash
       # The x64 image's azure.archive.ubuntu.com mirror stalled at ~100 kB/s for 12-15 min in 2 of 3 runs; arm64 uses
       # ports.ubuntu.com. Fix from awalsh128/cache-apt-pkgs-action docs/caveats.md "Stalled mirrors".
@@ -30,9 +30,9 @@ runs:
         if [[ $RUNNER_ARCH == X64 ]] && ! grep -q archive.ubuntu.com /etc/apt/sources.list.d/ubuntu.sources; then
           echo "::warning::apt sources changed layout, still on the image's mirror"
         fi
-        pkgs=(pkg-config clang libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev)
+        pkgs=(pkg-config clang libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev xkb-data libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev)
         if [[ $UPSTREAM_MODE == full ]]; then
-          pkgs+=(libvulkan1 mesa-vulkan-drivers libkrb5-dev libxkbfile-dev xvfb xauth file)
+          pkgs+=(libvulkan1 mesa-vulkan-drivers libkrb5-dev libxkbfile-dev sway file)
         fi
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends "${pkgs[@]}"

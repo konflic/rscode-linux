@@ -15,13 +15,12 @@ categories = ["gui"]
 workspace = true
 
 [features]
-default = ["font-kit", "wayland", "x11"]
+default = ["font-kit", "wayland"]
 test-support = [
     "headless-renderer",
     "bench_metrics?/test-support",
     "http_client/test-support",
     "wayland",
-    "x11",
     "proptest",
     "dep:env_logger",
     "dep:futures-concurrency",
@@ -39,7 +38,6 @@ leak-detection = []
 headless-renderer = []
 font-kit = []
 wayland = []
-x11 = []
 profiler = ["dep:hdrhistogram"]
 stacker = ["dep:stacksafe"]
 hot-reload = [

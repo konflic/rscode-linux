@@ -426,11 +426,6 @@ pub fn electron_key(key: usize) -> Option<&'static str> {
 const NUMPAD_0: usize = 98;
 const NUMPAD_DIVIDE: usize = 113;
 
-/// The scan code of the key's US position, as `SCAN_CODES` names it (`keya`, `arrowup`).
-pub fn us_scan_code(key: usize) -> Option<&'static str> {
-    SCAN_CODES.iter().find(|(_, scan_key)| *scan_key == key).map(|(name, _)| *name)
-}
-
 /// `ResolvedKeybindingItem`. An empty `command` unbinds the key; a leading `-` removes a default keybinding.
 #[derive(Clone, Debug)]
 pub struct Item {

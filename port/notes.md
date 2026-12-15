@@ -1,6 +1,6 @@
 # RSCode (pure linux edition) build decisions
 
-The Linux workbench uses GPUI’s Linux backend directly. X11 and Wayland share the same editor. The English UI uses built-in strings and default extension messages. The application preserves programming-language and text encoding support.
+The Linux workbench uses GPUI’s Linux backend directly. The only graphical backend is Wayland. GPUI exposes the compositor’s active XKB keymap on the UI thread. The editor uses this map for layout detection and the desktop portal for global shortcuts. The smoke runner disables XWayland to catch fallback dependencies. The English UI uses built-in strings and default extension messages. The application preserves programming-language and text encoding support.
 
 The extension host in `native/crates/exthost/src/session.rs::init_data` uses temporary identifiers and a fixed first-session date. The registry in `native/crates/config/src/registry.rs::Registry::insert` sets privacy defaults for the editor and built-in extensions. Third-party extensions have their own storage and networking.
 

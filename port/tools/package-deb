@@ -20,7 +20,7 @@ release=$(jq -er '.release' port/product.json)
 jq -e --arg v "$version" --argjson r "$release" \
   '.version == $v and .release == $r and .applicationName == "rscode" and .quality == "stable"' "$src/product.json" >/dev/null ||
   { echo "Expected stable RSCode $version.$release resources" >&2; exit 1; }
-deb_version=$version.$release+privacy2
+deb_version=$version.$release+privacy3
 dpkg --validate-version "$deb_version"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -59,10 +59,10 @@ Priority: optional
 Architecture: amd64
 Maintainer: Local Builder <builder@example.invalid>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: $deps, ca-certificates, curl, pkexec, libvulkan1, libsecret-1-0, libwayland-client0, libx11-xcb1, xdg-utils
+Depends: $deps, ca-certificates, curl, pkexec, libvulkan1, libsecret-1-0, libwayland-client0, xkb-data, xdg-utils
 Recommends: git
 Description: RSCode (pure linux edition)
- English-only editor with temporary extension host identifiers and
+ Wayland-only editor in English with temporary extension host identifiers and
  automatic update checks and workspace recommendations disabled by default.
 EOF
 deb=rscode_${deb_version}_amd64.deb

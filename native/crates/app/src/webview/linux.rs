@@ -1,11 +1,11 @@
 //! platform/webview on Linux: a WebKitGTK view in a GTK offscreen window, loading upstream's host page
-//! (src/vs/workbench/contrib/webview/browser/pre/index.html) as macos.rs does. GPUI draws the view's pixels from a
-//! dynamic texture and hands it the pointer and the keys over its box, on X11 and Wayland alike: a Wayland surface cannot
-//! hold another client's (port/notes.md milestone 23, "Webviews"). WebKitGTK refuses a scheme handler on `https`, so a
+//! (src/vs/workbench/contrib/webview/browser/pre/index.html). GPUI draws the view's pixels from a
+//! dynamic texture and hands it the pointer and the keys over its box on Wayland.
+//! WebKitGTK refuses a scheme handler on `https`, so a
 //! TLS proxy on loopback, set as the view's https proxy, stands in for the service worker: it answers
 //! `https://*.vscode-webview.vscode-cdn.net` and `https://*.vscode-resource.vscode-cdn.net` with a certificate the
 //! view's context trusts for those hosts only, and tunnels every other host. A script message handler stands in for the
-//! window `message` event, as on macOS. GTK runs on GPUI's main thread, iterated by `pump_gtk`.
+//! window `message` event. GTK runs on GPUI's main thread, iterated by `pump_gtk`.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
@@ -29,13 +29,11 @@ use gtk::{gdk, gio, glib};
 use openssl::pkey::PKey;
 use openssl::ssl::{Ssl, SslContext, SslMethod};
 use openssl::x509::X509;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 pub use std::rc::Rc as Retained;
 use webkit2gtk::{
     NetworkProxyMode, NetworkProxySettings, SecurityManagerExt, SettingsExt, UserContentInjectedFrames, UserContentManager, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebContext, WebContextExt, WebInspectorExt,
     WebViewExt, WebsiteDataManagerExt,
 };
-use x11::xlib;
 
 use super::{BRIDGE_SCRIPT, HOST_SITE, HTTP_LOOPBACK_ONLY_RULES, MESSAGE_HANDLER, RESOURCE_AUTHORITY, Resources, Response, Webview, is_subdomain, reason};
 
@@ -55,12 +53,9 @@ pub fn supported() -> bool {
     SUPPORTED.with(|supported| *supported.get_or_init(|| std::thread::current().name() == Some("main") && init_gtk()))
 }
 
-/// `gtk::init` on GPUI's backend: in GPUI's X11 session GDK is held to X11 before GTK opens a display (a Wayland
-/// desktop with `WAYLAND_DISPLAY` unset still offers GTK `wayland-0`), so message boxes can be transient for GPUI's
-/// window (`gpui_x_window`).
 fn init_gtk() -> bool {
-    if !gtk::is_initialized() && crate::guess_compositor() == "X11" {
-        gdk::set_allowed_backends("x11");
+    if !gtk::is_initialized() {
+        gdk::set_allowed_backends("wayland");
     }
     gtk::init().is_ok()
 }
@@ -675,19 +670,6 @@ impl ClipView {
     pub fn place(&self, webview: &View, window: &mut Window, bounds: Bounds<Pixels>, webview_frame: Bounds<Pixels>, hit_rects: Vec<Bounds<Pixels>>, hole: Option<Bounds<Pixels>>, cx: &mut App) {
         let absolute = |rect: Bounds<Pixels>| Bounds::new(bounds.origin + rect.origin, rect.size);
         webview.show(window, absolute(webview_frame), bounds, hit_rects.into_iter().map(absolute).collect(), hole.map(absolute), cx);
-    }
-}
-
-/// GPUI's X window, which a GTK message box is transient for; `None` unless GPUI and GTK both run on X11.
-pub fn gpui_x_window(window: &Window) -> Option<xlib::Window> {
-    if !supported() || !gdk::Display::default().is_some_and(|display| display.is::<gdkx11::X11Display>()) {
-        return None;
-    }
-    let handle = HasWindowHandle::window_handle(window).ok()?;
-    match handle.as_raw() {
-        RawWindowHandle::Xcb(handle) => Some(handle.window.get().into()),
-        RawWindowHandle::Xlib(handle) => Some(handle.window),
-        _ => None,
     }
 }
 

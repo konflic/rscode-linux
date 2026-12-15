@@ -10,7 +10,6 @@ Paths are relative to `native/crates`. Add a row and test the affected path when
 |---|---|---|
 | `app/src/cli.rs` | libc `poll` and `ioctl` | The poll descriptor and terminal size buffer remain valid for the duration of each call. |
 | `app/src/diagnostics.rs` | libc `getloadavg` and `getifaddrs` | Fixed-size buffers. Read the interface list before calling `freeifaddrs`. |
-| `app/src/dialog/linux.rs` | GTK dialog destroy, an X display query | The dialog and the display are the port's own and are not used after. |
 | `app/src/main.rs` | `std::env::set_var` at startup | No other thread reads the environment yet: only the `launch` thread exists, and it reads none. See [Known weak points](#known-weak-points). |
 | `app/src/shell_env.rs` | `pre_exec` with `setsid` | Only async-signal-safe calls between fork and exec. |
 | `app/src/terminal/profiles.rs` | `getpwuid_r` | The buffer belongs to the caller, so the call is safe on any thread. |

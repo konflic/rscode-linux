@@ -12,7 +12,7 @@ use crate::theme::{Theme, ThemeKind};
 
 mod linux;
 use linux::Native;
-pub use linux::{ClipView, Retained, View, dispatch_page_keystroke, gpui_x_window, pump_gtk, place, supported};
+pub use linux::{ClipView, Retained, View, dispatch_page_keystroke, pump_gtk, place, supported};
 
 /// common/webview.ts `webviewRootResourceAuthority`.
 /// contextkeys.ts `IsEditContextSupportedContext`: whether pages have `EditContext`. WebView2 is Chromium, which has it

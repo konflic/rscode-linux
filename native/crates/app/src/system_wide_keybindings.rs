@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::keybindings::{self, Chord, Item};
+use crate::keybindings::{self, Item};
 
 mod linux;
 pub use linux::HotKeys;
@@ -12,7 +12,6 @@ pub use linux::HotKeys;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
     pub accelerator: String,
-    pub chord: Chord,
     pub command: String,
     pub args: Option<Value>,
     pub user_settings_label: String,
@@ -51,8 +50,7 @@ pub fn select(items: &[Item]) -> Selection {
             selection.duplicates.push(Rejection { command: item.command.clone(), user_settings_label });
             continue;
         }
-        let chord = item.keybinding[0];
-        selection.candidates.push(Candidate { accelerator, chord, command: item.command.clone(), args: item.args.clone(), user_settings_label, has_when: item.when.is_some() });
+        selection.candidates.push(Candidate { accelerator, command: item.command.clone(), args: item.args.clone(), user_settings_label, has_when: item.when.is_some() });
     }
     selection
 }

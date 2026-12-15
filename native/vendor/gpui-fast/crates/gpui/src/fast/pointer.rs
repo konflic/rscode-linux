@@ -2,7 +2,7 @@
 //!
 //! `MouseExited` carries the exit position, which lies on the window edge and
 //! so is still inside hitboxes flush with that edge (such as maximized title
-//! bar buttons on X11). Hit testing ignores the last position from the exit
+//! bar buttons). Hit testing ignores the last position from the exit
 //! until the next pointer event, so those hitboxes stop showing as hovered.
 
 use crate::{DispatchPhase, FileDropEvent, Frame, HitTest, MouseExitEvent, PlatformInput, Window};

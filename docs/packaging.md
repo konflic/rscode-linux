@@ -1,6 +1,6 @@
 # Building RSCode (pure linux edition)
 
-Run commands at the repository root. The [Linux workflow](../.github/workflows/linux.yml) lists the Ubuntu development packages. Use Rust 1.100.0 with cargo-gc 0.2, Zig 0.17.1, Node.js 24 and Bun 1.4.5. The native Ubuntu build image is defined in [Dockerfile](../port/tools/linux/Dockerfile).
+Run commands at the repository root. The editor requires a Wayland session. The [Linux workflow](../.github/workflows/linux.yml) lists the Ubuntu development packages. Use Rust 1.100.0 with cargo-gc 0.2, Zig 0.17.1, Node.js 24 and Bun 1.4.5. The native Ubuntu build image is defined in [Dockerfile](../port/tools/linux/Dockerfile).
 
 ## Build from source
 
@@ -46,9 +46,9 @@ echo '22b06ee8439a5302f0fd0e7e865535c5b340b463c90899e2a5ec73a74c372efc  native/t
 
 ## Verification and release
 
-Run `bun test port/tools port/extensions` and `bun port/tools/docs-check.ts`. After extracting the Debian package with `dpkg-deb -x`, point `APP` at the extracted executable under `usr/lib/rscode/rscode`. Run `port/tools/linux/smoke` and `FIXTURE=privacy-tests port/tools/linux/smoke` with that variable exported. These checks use Xvfb. Run `RSCODE_LIB="$(dirname "$APP")" bun port/tools/telemetry-source-check` to scan the packaged editor and resources for known telemetry endpoints.
+Run `bun test port/tools port/extensions` and `bun port/tools/docs-check.ts`. After extracting the Debian package with `dpkg-deb -x`, point `APP` at the extracted executable under `usr/lib/rscode/rscode`. Run `port/tools/linux/smoke` and `FIXTURE=privacy-tests port/tools/linux/smoke` with that variable exported. Install Sway and Mesa Vulkan drivers for these checks. The smoke runner creates a headless Wayland session with XWayland disabled. Run `RSCODE_LIB="$(dirname "$APP")" bun port/tools/telemetry-source-check` to scan the packaged editor and resources for known telemetry endpoints.
 
-Use the stable tag `v1.150.0.1+privacy2` for Debian version `1.150.0.1+privacy2`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.
+Use the stable tag `v1.150.0.1+privacy3` for Debian version `1.150.0.1+privacy3`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.
 
 ## Nix
 

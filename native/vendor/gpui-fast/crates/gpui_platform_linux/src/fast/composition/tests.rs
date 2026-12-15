@@ -54,9 +54,7 @@ fn composition_whole_scene_matches_combined_window_pixels(cx: &mut gpui::TestApp
                 let (target_index, borrowed) = whole_scene_layer(scene, &layers).unwrap();
                 assert_eq!(target_index, expected_target);
                 assert!(std::ptr::eq(borrowed, scene));
-                // X11's old window_scene includes ALL layers in order,
-                // including paint also sent to its overlay window. With one
-                // full target this is also the old Wayland target output.
+                // Replay all layers in order for a single Wayland target.
                 let mut replayed = Scene::default();
                 for layer in &layers {
                     for range in &layer.ranges {

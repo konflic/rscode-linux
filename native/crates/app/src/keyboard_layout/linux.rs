@@ -1,13 +1,6 @@
-//! native-keymap's `keyboard_x.cc` over x11rb and xkbcommon: the XKB rules names and group of the X server, and
-//! the character each key gives in the active group.
-
-use std::sync::OnceLock;
+//! Read the Wayland seat's keymap without opening a second display connection.
 
 use serde_json::{json, Value};
-use x11rb::connection::Connection;
-use x11rb::protocol::xkb::{self, ConnectionExt as _};
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
-use x11rb::xcb_ffi::XCBConnection;
 use xkbcommon::xkb as xkbc;
 
 use super::KeyEvent;
@@ -16,45 +9,25 @@ pub fn current_key_event() -> Option<KeyEvent> {
     None
 }
 
-pub fn xkb_key_code(dom_code: &str) -> Option<u32> {
-    XKB_KEY_CODES.iter().find(|(code, _)| code.eq_ignore_ascii_case(dom_code)).map(|(_, key_code)| *key_code)
-}
-
-/// `GetCurrentKeyboardLayoutImpl`: `XkbRF_GetNamesProp` and `XkbGetState`, null without an X display.
 pub fn current_layout_info() -> Value {
-    let Some((connection, screen)) = x_connection() else {
+    let Some((keymap, group)) = gpui_platform_linux::wayland_keymap() else {
         return Value::Null;
     };
-    let root = connection.setup().roots[*screen].root;
-    let (Some(group), Some(names)) = (xkb_group(connection), rules_names(connection, root)) else {
-        return Value::Null;
-    };
-    let name = |index: usize| names.get(index).cloned().unwrap_or_default();
-    json!({
-        "model": name(1),
-        "group": group,
-        "layout": name(2),
-        "variant": name(3),
-        "options": name(4),
-        "rules": name(0),
-    })
+    let layouts = keymap.layouts().map(|name| if name == "English (US)" { "us" } else { name }).collect::<Vec<_>>();
+    json!({ "layout": layouts.join(","), "group": group })
 }
 
-/// `GetKeyMapImpl`: each key with an XKB keycode looked up with no modifiers, Shift, Level3 (AltGr), Shift Level3,
-/// Level5 and Level3 Level5, in the active group; `{}` without an X display.
 pub fn current_raw_mapping() -> Value {
+    let Some((keymap, group)) = gpui_platform_linux::wayland_keymap() else {
+        return json!({});
+    };
+    raw_mapping(&keymap, group)
+}
+
+fn raw_mapping(keymap: &xkbc::Keymap, group: u32) -> Value {
     let mut result = serde_json::Map::new();
-    let Some((connection, _)) = x_connection() else {
-        return Value::Object(result);
-    };
-    let Some(group) = xkb_group(connection) else {
-        return Value::Object(result);
-    };
-    let context = xkbc::Context::new(xkbc::CONTEXT_NO_FLAGS);
-    let device = xkbc::x11::get_core_keyboard_device_id(connection);
-    let keymap = xkbc::x11::keymap_new_from_device(&context, connection, device, xkbc::KEYMAP_COMPILE_NO_FLAGS);
-    let mut state = xkbc::State::new(&keymap);
-    let (level3, level5) = level_modifiers(connection, &keymap);
+    let mut state = xkbc::State::new(keymap);
+    let (level3, level5) = level_modifiers(keymap);
     let shift = 1 << 0;
     for (code, keycode) in XKB_KEY_CODES {
         let mut character = |mods: u32| {
@@ -78,51 +51,37 @@ pub fn current_raw_mapping() -> Value {
     Value::Object(result)
 }
 
-/// One connection for the process: connects racing each other fail with `UnknownError` under Xvfb.
-fn x_connection() -> Option<&'static (XCBConnection, usize)> {
-    static CONNECTION: OnceLock<Option<(XCBConnection, usize)>> = OnceLock::new();
-    CONNECTION.get_or_init(|| XCBConnection::connect(None).ok()).as_ref()
-}
-
-fn xkb_group(connection: &XCBConnection) -> Option<u32> {
-    connection.xkb_use_extension(1, 0).ok()?.reply().ok()?;
-    let state = connection.xkb_get_state(xkb::ID::USE_CORE_KBD.into()).ok()?.reply().ok()?;
-    Some(u8::from(state.group).into())
-}
-
-/// `XkbRF_GetNamesProp`: the `_XKB_RULES_NAMES` root property, rules, model, layout, variant and options.
-fn rules_names(connection: &XCBConnection, root: u32) -> Option<Vec<String>> {
-    let atom = connection.intern_atom(true, b"_XKB_RULES_NAMES").ok()?.reply().ok()?.atom;
-    if atom == 0 {
-        return None;
-    }
-    let property = connection.get_property(false, root, atom, AtomEnum::STRING, 0, 1024).ok()?.reply().ok()?;
-    if property.format != 8 {
-        return None;
-    }
-    Some(property.value.split(|byte| *byte == 0).map(|name| String::from_utf8_lossy(name).into_owned()).collect())
-}
-
-/// `KeyModifierMaskToXModifierMask::Initialize`: the modifiers whose keys give `ISO_Level3_Shift` and
-/// `ISO_Level5_Shift`.
-fn level_modifiers(connection: &XCBConnection, keymap: &xkbc::Keymap) -> (u32, u32) {
+/// Resolve the modifier masks from the actual layout, including remapped AltGr keys.
+fn level_modifiers(keymap: &xkbc::Keymap) -> (u32, u32) {
     let (mut level3, mut level5) = (0, 0);
-    let Some(mapping) = connection.get_modifier_mapping().ok().and_then(|cookie| cookie.reply().ok()) else {
-        return (level3, level5);
-    };
-    let keys_per_modifier = usize::from(mapping.keycodes_per_modifier());
-    for (index, key) in mapping.keycodes.iter().enumerate() {
-        if *key == 0 {
-            continue;
-        }
-        let modifier = 1 << (index / keys_per_modifier);
-        match keymap.key_get_syms_by_level(u32::from(*key).into(), 0, 0).first().map(|keysym| keysym.raw()) {
-            Some(xkbc::keysyms::KEY_ISO_Level3_Shift) => level3 = modifier,
-            Some(xkbc::keysyms::KEY_ISO_Level5_Shift) => level5 = modifier,
-            _ => {}
-        }
-    }
+    keymap.key_for_each(|map, key| {
+        let mask = match map.key_get_syms_by_level(key, 0, 0).first().map(|sym| sym.raw()) {
+            Some(xkbc::keysyms::KEY_ISO_Level3_Shift) => &mut level3,
+            Some(xkbc::keysyms::KEY_ISO_Level5_Shift) => &mut level5,
+            _ => return,
+        };
+        let mut state = xkbc::State::new(map);
+        state.update_key(key, xkbc::KeyDirection::Down);
+        *mask = state.serialize_mods(xkbc::STATE_MODS_DEPRESSED);
+    });
     (level3, level5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wayland_mapping_follows_the_active_group_and_altgr() {
+        let context = xkbc::Context::new(xkbc::CONTEXT_NO_FLAGS);
+        let map = xkbc::Keymap::new_from_names(&context, "evdev", "pc105", "us,de", "", None, xkbc::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+        let us = raw_mapping(&map, 0);
+        let de = raw_mapping(&map, 1);
+        assert_eq!(us["KeyY"]["value"], "y");
+        assert_eq!(de["KeyY"]["value"], "z");
+        assert_eq!(us["Digit1"]["withShift"], "!");
+        assert_eq!(de["KeyQ"]["withAltGr"], "@");
+    }
 }
 
 /// Chromium's `dom_code_data.inc` DOM codes with their XKB keycodes, native-keymap's `usb_keycode_map` on Linux.
