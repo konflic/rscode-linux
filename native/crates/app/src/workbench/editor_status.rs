@@ -278,12 +278,32 @@ impl Workbench {
     fn show_encoding_picker(&mut self, reopen: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.editors.active() else { return };
         let document = editor.document();
+        if !crate::editor::on_disk(&document.scheme) {
+            drop(document);
+            return self.show_encoding_choices(reopen, None, window, cx);
+        }
+        let path = document.path.clone();
+        let model_id = editor.model_id;
+        let candidates = self.settings.lock().unwrap().get_value(Some("files.candidateGuessEncodings"), &Overrides { resource: Some(&path), ..Overrides::default() });
+        let guess = cx.background_executor().spawn(async move { crate::encoding_guess::guess_file(&path, candidates).ok() });
+        cx.spawn_in(window, async move |workbench, cx| {
+            let detected = guess.await;
+            let _ = workbench.update_in(cx, |workbench, window, cx| {
+                if workbench.editors.active().is_some_and(|editor| editor.model_id == model_id) && workbench.quick_inputs.current().is_none() {
+                    workbench.show_encoding_choices(reopen, detected, window, cx);
+                }
+            });
+        }).detach();
+    }
+
+    fn show_encoding_choices(&mut self, reopen: bool, detected: Option<Option<String>>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editors.active() else { return };
+        let document = editor.document();
         let settings = self.settings.lock().unwrap();
         let resource = crate::editor::on_disk(&document.scheme).then_some(document.path.as_path());
         let overrides = Overrides { resource, override_identifier: Some(&document.language_id) };
         let configured = encoding::configured(&settings, &overrides);
-        // `readStream` with `autoGuessEncoding`.
-        let guessed = resource.and_then(|path| std::fs::read(path).ok()).map(|bytes| encoding::read_encoding(&settings, &overrides, None, crate::encoding_guess::detect(&bytes, &settings, resource, true).as_deref()));
+        let guessed = detected.map(|encoding| encoding::read_encoding(&settings, &overrides, None, encoding.as_deref()));
         drop(settings);
         let mut sorted: Vec<_> = SUPPORTED_ENCODINGS.iter().collect();
         sorted.sort_by_key(|supported| supported.id != configured);
@@ -493,13 +513,19 @@ impl Workbench {
     fn set_active_encoding(&mut self, encoding: String, reopen: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(index) = self.editors.active_index() else { return };
         if reopen && self.editors.editors[index].is_dirty() {
+            let id = self.editors.editors[index].model_id;
+            let version = self.editors.editors[index].text_model().version_id;
             cx.spawn_in(window, async move |workbench, cx| {
                 let message = "Do you want to revert the active text editor and reopen with a different encoding?".to_string();
                 if !confirm(&workbench, cx, PromptLevel::Warning, message, Some("This will discard any unsaved changes.".into()), "Discard Changes and Reopen").await {
                     return;
                 }
                 let _ = workbench.update_in(cx, |workbench, window, cx| {
-                    workbench.revert_editor(index, cx);
+                    let Some(editor) = workbench.editors.editors.get(index) else { return };
+                    if editor.model_id != id || editor.text_model().version_id != version { return; }
+                    if !crate::editor::on_disk(&editor.document().scheme) {
+                        workbench.revert_editor(index, cx);
+                    }
                     workbench.set_editor_encoding(index, &encoding, reopen, window, cx);
                 });
             })
@@ -515,7 +541,11 @@ impl Workbench {
         let (uri, scheme, path) = (document.uri(), document.scheme.clone(), document.path.clone());
         if reopen {
             drop(document);
-            if scheme == "untitled" || crate::editor::on_disk(&scheme) {
+            if crate::editor::on_disk(&scheme) {
+                self.reload_model(&scheme, &path, super::text_files::Reload::Encoding(encoding.to_owned()), cx);
+                return;
+            }
+            if scheme == "untitled" {
                 if let Err(error) = self.set_model_encoding(&uri, &scheme, &path, encoding, None, cx) {
                     show_failure("Change File Encoding".into(), Outcome::error(error), window, cx);
                 }

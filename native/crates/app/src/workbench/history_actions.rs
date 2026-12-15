@@ -189,6 +189,15 @@ impl Workbench {
         }
         window.focus(&self.editor_focus, cx);
         let Some((start, head)) = entry.selection else { return };
+        if self.editors.active().is_some_and(|tab| tab.document().open_error == Some(crate::editor::OpenError::Loading)) {
+            let entry = entry.clone();
+            self.defer_navigation(move |workbench, cx| workbench.in_window(cx, move |workbench, window, cx| {
+                if workbench.editors.active().is_some_and(|tab| tab.document().is(&entry.scheme, &entry.path)) {
+                    workbench.open_entry(&entry, window, cx);
+                }
+            }));
+            return;
+        }
         let viewport = self.editors.viewport;
         let Some(editor) = self.editors.active_mut().filter(|editor| editor.document().is(&entry.scheme, &entry.path)) else { return };
         let lines = editor.document().lines.len();

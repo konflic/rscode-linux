@@ -233,6 +233,12 @@ impl Workbench {
     fn open_terminal_file_link(&mut self, path: PathBuf, line: Option<u32>, column: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
         self.open_file(path, true, window, cx);
         let Some(line) = line else { return };
+        if !self.defer_navigation(move |workbench, cx| workbench.reveal_terminal_link(line, column, cx)) {
+            self.reveal_terminal_link(line, column, cx);
+        }
+    }
+
+    fn reveal_terminal_link(&mut self, line: u32, column: Option<u32>, cx: &mut Context<Self>) {
         let viewport = self.editors.viewport;
         let Some(editor) = self.editors.active_mut() else { return };
         let position = validate(&editor.document().lines, line as usize, column.unwrap_or(1) as usize);

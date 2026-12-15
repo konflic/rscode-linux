@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use config::configuration::Overrides;
@@ -26,7 +27,7 @@ use super::text_input::SavePhase;
 use crate::commands::Outcome;
 use crate::editor::model_service::compute_edits;
 use crate::editor::view_state::{self, ViewStates};
-use crate::editor::{EditReason, OpenEditor, OpenError, TextDocument, on_disk, uri_string};
+use crate::editor::{EditReason, OpenEditor, OpenError, ParsedText, TextDocument, on_disk, uri_string};
 use crate::host_sync::FileJob;
 use crate::languages::{BINARY_TEXT_FILE_MODE, PLAINTEXT};
 use crate::notifications::{Action, Notification, Run, Severity};
@@ -59,12 +60,24 @@ pub(super) enum SaveError {
     Other(String),
 }
 
+pub(super) enum Reload {
+    Watch,
+    Revert,
+    Encoding(String),
+}
+
+type FileContents = Result<(ParsedText, String, Option<Stat>), OpenError>;
+
 /// `IFileStat` of a model's file as last read or written: its modification time and size (the etag's parts).
 type Stat = (SystemTime, u64);
 
 #[derive(Default)]
 pub(super) struct TextFiles {
     stats: HashMap<(String, PathBuf), Stat>,
+    // Each pending write waits for its predecessor's stat, including across file/userdata aliases.
+    writes: HashMap<PathBuf, oneshot::Receiver<Option<Stat>>>,
+    reloads: HashMap<(String, PathBuf), gpui::Task<()>>,
+    after_open: HashMap<u32, Box<dyn FnOnce(&mut Workbench, &mut Context<Workbench>)>>,
     /// textFileEditorModel.ts `preferredLanguageId`: models whose language was picked, which `files.associations`
     /// leaves alone.
     pub preferred_languages: HashSet<(String, PathBuf)>,
@@ -128,7 +141,9 @@ impl Workbench {
         });
         self.commands.register("workbench.files.action.revertModel", |workbench, args, _, cx| {
             let Some((scheme, path)) = args.first().and_then(|uri| uri_parts(uri).ok()).map(|(scheme, path)| (scheme.to_string(), path)) else { return Outcome::done() };
-            if let Err(error) = workbench.revert_text_file(&scheme, &path, cx) {
+            if on_disk(&scheme) {
+                workbench.reload_model(&scheme, &path, Reload::Revert, cx);
+            } else if let Err(error) = workbench.revert_text_file(&scheme, &path, cx) {
                 workbench.notify_error(error);
             }
             Outcome::done()
@@ -177,41 +192,108 @@ impl Workbench {
         Ok(TextDocument::from_bytes(scheme, path, &bytes, None, &self.languages, &self.settings.lock().unwrap()))
     }
 
-    /// A file editor's model as `TextFileEditor.setInput` resolves it: a file over `workbench.editorLargeFileConfirmation`
-    /// (unless `unlimited`, Open Anyway), one that seems binary (unless `as_text`) or one that does not read is an
-    /// empty model with its `OpenError`, which the editor placeholder shows.
-    pub(super) fn read_file_editor_document(&mut self, scheme: &str, path: &Path, unlimited: bool, as_text: bool) -> TextDocument {
+    fn read_editor_file(&self, scheme: &str, path: &Path, unlimited: bool, as_text: bool, cx: &Context<Self>) -> gpui::Task<FileContents> {
         let settings = self.settings.clone();
-        let settings = settings.lock().unwrap();
-        let empty = |error| TextDocument { open_error: Some(error), ..TextDocument::from_text(scheme, path, "", "utf8".into(), None, &self.languages, &settings) };
+        let config = settings.lock().unwrap();
         let overrides = Overrides { resource: Some(path), ..Overrides::default() };
-        let limit_mb = settings.get_value(Some("workbench.editorLargeFileConfirmation"), &overrides).and_then(|value| value.as_f64()).unwrap_or(1024.);
-        if files::unc::check_unc_access(path).is_err() {
-            return empty(OpenError::Failed);
-        }
-        if let Ok(metadata) = std::fs::metadata(path)
-            && !unlimited
-            && metadata.len() as f64 > limit_mb * 1024. * 1024.
-        {
-            return empty(OpenError::TooLarge(metadata.len()));
-        }
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return empty(OpenError::NotFound),
-            Err(_) => return empty(OpenError::Failed),
+        let limit_mb = config.get_value(Some("workbench.editorLargeFileConfirmation"), &overrides).and_then(|value| value.as_f64()).unwrap_or(1024.);
+        let auto_guess = config.get_value(Some("files.autoGuessEncoding"), &overrides) == Some(Value::Bool(true));
+        let candidates = config.get_value(Some("files.candidateGuessEncodings"), &overrides);
+        let language = crate::editor::language_of_path(scheme, path, &self.languages, &config);
+        let id = if as_text { BINARY_TEXT_FILE_MODE } else { language.as_deref().unwrap_or(PLAINTEXT) };
+        let indentation = config::indentation::creation_options(&config.configuration, path, id);
+        let off_side = self.languages.off_side(id);
+        let id = id.to_owned();
+        drop(config);
+        let file = path.to_owned();
+        cx.background_executor().spawn(async move {
+            use std::io::Read;
+            files::unc::check_unc_access(&file).map_err(|_| OpenError::Failed)?;
+            let mut handle = std::fs::File::open(&file).map_err(|error| match error.kind() {
+                std::io::ErrorKind::NotFound => OpenError::NotFound,
+                _ => OpenError::Failed,
+            })?;
+            let metadata = handle.metadata().map_err(|_| OpenError::Failed)?;
+            if !unlimited && metadata.len() as f64 > limit_mb * 1024. * 1024. {
+                return Err(OpenError::TooLarge(metadata.len()));
+            }
+            let mut bytes = Vec::new();
+            if !as_text {
+                (&mut handle).take(512).read_to_end(&mut bytes).map_err(|_| OpenError::Failed)?;
+                if encoding::detect(&bytes).seems_binary {
+                    return Err(OpenError::Binary(metadata.len()));
+                }
+            }
+            handle.read_to_end(&mut bytes).map_err(|_| OpenError::Failed)?;
+            let detected = crate::encoding_guess::detect_from_buffer(&bytes, auto_guess, candidates);
+            let overrides = Overrides { resource: Some(&file), override_identifier: language.as_deref() };
+            let encoding = encoding::read_encoding(&settings.lock().unwrap(), &overrides, None, detected.as_deref());
+            let mut parsed = ParsedText::new(&encoding::decode(&bytes, &encoding));
+            drop(bytes);
+            parsed.prepare_indent(id, indentation, off_side);
+            Ok((parsed, encoding, metadata.modified().ok().map(|time| (time, metadata.len()))))
+        })
+    }
+
+    /// Resolve file data on the worker, leaving the grammar registry and tab state on the UI thread.
+    pub(super) fn load_file_editor(&mut self, scheme: &str, path: &Path, preview: bool, reopen: Option<usize>, unlimited: bool, as_text: bool, cx: &mut Context<Self>) {
+        let read = self.read_editor_file(scheme, path, unlimited, as_text, cx);
+        // A cache hit can finish before the first paint. Bound this fast path so a cold
+        // or remote file opens a loading tab instead of holding the event loop.
+        let result = cx.foreground_executor().block_with_timeout(Duration::from_millis(1), read);
+        let (ready, pending) = match result {
+            Ok(ready) => (ready, None),
+            Err(pending) => (Err(OpenError::Loading), Some(pending)),
         };
-        if !as_text && encoding::detect(&bytes).seems_binary {
-            return empty(OpenError::Binary(bytes.len() as u64));
+        let document = self.file_editor_document(scheme, path, as_text, ready);
+        match reopen {
+            Some(index) => self.editors.reload(index, document),
+            None => self.editors.open(document, preview),
         }
-        if let Some(stat) = stat(path) {
-            self.text_files.stats.insert((scheme.to_string(), path.to_path_buf()), stat);
+        let Some(pending) = pending else { return };
+        let Some(tab) = self.editors.active_tab() else { return };
+        let loading = Rc::downgrade(&tab.model);
+        let (scheme, path) = (scheme.to_owned(), path.to_owned());
+        cx.spawn(async move |workbench, cx| {
+            let ready = pending.await;
+            let _ = workbench.update(cx, |workbench, cx| {
+                let Some(loading) = loading.upgrade() else { return };
+                let Some(editor) = workbench.editors.model(&scheme, &path) else { return };
+                if !Rc::ptr_eq(&loading, &editor.model) || editor.document().open_error != Some(OpenError::Loading) || editor.is_dirty() { return; }
+                let document = workbench.file_editor_document(&scheme, &path, as_text, ready);
+                let loaded = document.open_error.is_none();
+                let active = workbench.editors.active().filter(|tab| Rc::ptr_eq(&tab.model, &loading)).map(|tab| tab.model_id);
+                workbench.editors.resolve_loading(&loading, document);
+                if active.is_some() {
+                    workbench.text_files.shown_model = None;
+                }
+                let navigation = active.and_then(|id| workbench.text_files.after_open.remove(&id));
+                workbench.editors_changed(cx);
+                if loaded && let Some(navigate) = navigation {
+                    navigate(workbench, cx);
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn file_editor_document(&mut self, scheme: &str, path: &Path, as_text: bool, ready: FileContents) -> TextDocument {
+        let settings = self.settings.lock().unwrap();
+        match ready {
+            Ok((parsed, encoding, stat)) => {
+                if let Some(stat) = stat {
+                    self.text_files.stats.insert((scheme.to_owned(), path.to_owned()), stat);
+                }
+                TextDocument::from_parsed(scheme, path, parsed, encoding, as_text.then_some(BINARY_TEXT_FILE_MODE), &self.languages, &settings)
+            }
+            Err(error) => TextDocument { open_error: Some(error), ..TextDocument::from_text(scheme, path, "", "utf8".into(), None, &self.languages, &settings) },
         }
-        let document = TextDocument::from_bytes(scheme, path, &bytes, None, &self.languages, &settings);
-        match as_text {
-            // binaryFileEditor.ts `setPreferredLanguageId(BINARY_TEXT_FILE_MODE)`.
-            true => TextDocument::from_text(scheme, path, &encoding::decode(&bytes, &document.encoding), document.encoding, Some(BINARY_TEXT_FILE_MODE), &self.languages, &settings),
-            false => document,
-        }
+    }
+
+    pub(super) fn defer_navigation(&mut self, navigate: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) -> bool {
+        let Some(editor) = self.editors.active().filter(|editor| editor.document().open_error == Some(OpenError::Loading)) else { return false };
+        self.text_files.after_open.insert(editor.model_id, Box::new(navigate));
+        true
     }
 
     /// `textFileService.save` of a model: an untitled one asks for a path (Save As), a read-only one is not saved, a
@@ -235,6 +317,10 @@ impl Workbench {
             let _ = sender.send(false);
             return receiver;
         };
+        if model.document().open_error.is_some() {
+            let _ = sender.send(false);
+            return receiver;
+        }
         if !options.force && !model.is_dirty() {
             let _ = sender.send(true);
             return receiver;
@@ -258,35 +344,62 @@ impl Workbench {
         }
         let editor = self.editors.model(&scheme, &path).expect("participants keep the model");
         let version = editor.alternative_version_id();
-        let bytes = editor.saved_bytes();
-        if scheme == "file" && options.elevated {
-            let write = cx.background_executor().spawn({
-                let path = path.clone();
-                async move { write_elevated(&path, &bytes, options.unlock) }
+        if on_disk(&scheme) {
+            let document = editor.document();
+            let lines = document.lines.snapshot();
+            let (encoding, eol) = (document.encoding.clone(), document.eol);
+            let model = Rc::downgrade(&editor.model);
+            let settings = self.settings.lock().unwrap();
+            let overrides = Overrides { resource: Some(&path), override_identifier: Some(&document.language_id) };
+            let prevent_conflicts = settings.get_value(Some("files.saveConflictResolution"), &overrides) != Some(json!("overwriteFileOnDisk"));
+            let atomic = scheme == files::user_data::SCHEME && FileUserDataProvider::new(settings.user_home()).enforce_atomic_write_file(&resource(&document.uri()));
+            drop(settings);
+            drop(document);
+            let key = (scheme.clone(), path.clone());
+            self.text_files.reloads.remove(&key);
+            let last_stat = self.text_files.stats.get(&key).copied();
+            let (complete, pending) = oneshot::channel();
+            let previous = self.text_files.writes.insert(path.clone(), pending);
+            let target = path.clone();
+            let elevated = scheme == "file" && options.elevated;
+            let write = cx.background_executor().spawn(async move {
+                let text = lines.join(eol);
+                drop(lines);
+                let bytes = if encoding == "utf8" { text.into_bytes() } else { encoding::encode(&text, &encoding, encoding::has_bom(&encoding)) };
+                let expected = match previous {
+                    Some(previous) => previous.await.ok().flatten().or(last_stat),
+                    None => last_stat,
+                };
+                let written = if elevated {
+                    write_elevated(&target, &bytes, options.unlock)
+                } else {
+                    Self::write_text_file(&target, &bytes, options, atomic, expected.filter(|_| prevent_conflicts))
+                };
+                let disk = if written.is_ok() { stat(&target) } else { expected };
+                (written, disk)
             });
             cx.spawn(async move |workbench, cx| {
-                let written = write.await;
+                let (written, disk) = write.await;
                 let saved = workbench.update(cx, |workbench, cx| {
-                    if let Some(stat) = written.is_ok().then(|| stat(&path)).flatten() {
-                        workbench.text_files.stats.insert((scheme.clone(), path.clone()), stat);
+                    if workbench.text_files.writes.get(&path).is_some_and(|tail| complete.is_connected_to(tail)) {
+                        workbench.text_files.writes.remove(&path);
+                    }
+                    let _ = complete.send(disk);
+                    if !workbench.editors.model(&scheme, &path).is_some_and(|editor| model.ptr_eq(&Rc::downgrade(&editor.model))) {
+                        return written.is_ok();
+                    }
+                    if let Some(stat) = disk.filter(|_| written.is_ok()) {
+                        workbench.text_files.stats.insert(key, stat);
                     }
                     let saved = workbench.finish_save(&scheme, &path, version, written, cx);
                     workbench.save_signal(saved, reason);
                     saved
                 });
                 let _ = sender.send(saved.unwrap_or(false));
-            })
-            .detach();
+            }).detach();
             return receiver;
         }
-        if on_disk(&scheme) {
-            let language_id = editor.document().language_id.clone();
-            let written = self.write_text_file(&scheme, &path, &language_id, &bytes, options);
-            let saved = self.finish_save(&scheme, &path, version, written, cx);
-            self.save_signal(saved, reason);
-            let _ = sender.send(saved);
-            return receiver;
-        }
+        let bytes = editor.saved_bytes();
         let write = self.host.run_files(FileJob::Write(resource(&editor.document().uri()), bytes));
         cx.spawn(async move |workbench, cx| {
             let written = match write.await {
@@ -307,11 +420,8 @@ impl Workbench {
     /// fileService.ts `validateWriteFile` with the model's last stat as `mtime` and `etag`, then the write: a file
     /// changed on disk since (newer, and of another size) fails with `FILE_MODIFIED_SINCE` unless
     /// `files.saveConflictResolution` is `overwriteFileOnDisk`.
-    fn write_text_file(&mut self, scheme: &str, path: &Path, language_id: &str, bytes: &[u8], options: SaveOptions) -> Result<(), SaveError> {
-        let overrides = Overrides { resource: Some(path), override_identifier: Some(language_id) };
-        let resolution = self.settings.lock().unwrap().get_value(Some("files.saveConflictResolution"), &overrides);
-        let prevent_conflicts = resolution != Some(json!("overwriteFileOnDisk"));
-        if let (true, false, Some(&(mtime, size)), Some((disk_mtime, disk_size))) = (prevent_conflicts, options.ignore_modified_since, self.text_files.stats.get(&(scheme.to_string(), path.to_path_buf())), stat(path))
+    fn write_text_file(path: &Path, bytes: &[u8], options: SaveOptions, atomic: bool, expected: Option<Stat>) -> Result<(), SaveError> {
+        if let (false, Some((mtime, size)), Some((disk_mtime, disk_size))) = (options.ignore_modified_since, expected, stat(path))
             && mtime < disk_mtime
             && size != disk_size
         {
@@ -324,17 +434,11 @@ impl Workbench {
                 eprintln!("unlocking {}: {error}", path.display());
             }
         }
-        let user_data = scheme == files::user_data::SCHEME
-            && FileUserDataProvider::new(self.settings.lock().unwrap().user_home()).enforce_atomic_write_file(&resource(&crate::editor::uri_value(scheme, path)));
-        let written = match user_data {
+        let written = match atomic {
             true => config::service::write_user_data_file(path, bytes),
             false => std::fs::write(path, bytes),
         };
-        written.map_err(|error| write_error(path, error, options.unlock))?;
-        if let Some(stat) = stat(path) {
-            self.text_files.stats.insert((scheme.to_string(), path.to_path_buf()), stat);
-        }
-        Ok(())
+        written.map_err(|error| write_error(path, error, options.unlock))
     }
 
     /// The model is clean up to the version that was written, and the host hears it was saved; a failed save shows
@@ -506,7 +610,11 @@ impl Workbench {
                         }
                         workbench.do_save_as(&scheme, &path, target, options, cx)
                     });
-                    let _ = sender.send(saved.unwrap_or(false));
+                    let saved = match saved {
+                        Ok(saved) => saved.await.unwrap_or(false),
+                        Err(_) => false,
+                    };
+                    let _ = sender.send(saved);
                 })
                 .detach();
         });
@@ -516,38 +624,83 @@ impl Workbench {
     /// `doSaveAsTextFile` and `editorService.saveAs`: the target's model takes the source's text, encoding, more
     /// specific language, indentation and EOL and is saved; then the source reverts and the target's editor
     /// takes the source editor's place with its cursors and scroll.
-    pub(super) fn do_save_as(&mut self, scheme: &str, path: &Path, target: PathBuf, options: SaveOptions, cx: &mut Context<Self>) -> bool {
-        let Some(source) = self.editors.model(scheme, path) else { return false };
-        let text = source.document().lines.join(source.document().eol);
+    pub(super) fn do_save_as(&mut self, scheme: &str, path: &Path, target: PathBuf, options: SaveOptions, cx: &mut Context<Self>) -> oneshot::Receiver<bool> {
+        let (sender, receiver) = oneshot::channel();
+        let Some(source) = self.editors.model(scheme, path) else {
+            let _ = sender.send(false);
+            return receiver;
+        };
+        let source_model = Rc::downgrade(&source.model);
+        let source_version = source.text_model().version_id;
+        let lines = source.document().lines.snapshot();
         let (encoding, language, indentation, eol) = (source.document().encoding.clone(), source.document().language_id.clone(), source.document().indentation, source.document().eol);
         let (selections, scroll) = (source.selections.clone(), source.scroll);
-        if self.editors.model("file", &target).is_none() {
-            let document = match target.exists() {
-                true => self.read_document("file", &target),
-                false => Ok(TextDocument::from_text("file", &target, "", encoding.clone(), None, &self.languages, &self.settings.lock().unwrap())),
+        let existing = self.editors.model("file", &target);
+        let before = existing.map(|editor| (Rc::downgrade(&editor.model), editor.text_model().version_id));
+        let old = existing.map(|editor| editor.document().lines.snapshot());
+        let read = existing.is_none().then(|| self.read_editor_file("file", &target, true, true, cx));
+        let prepare = cx.background_executor().spawn(async move {
+            let contents = match read {
+                Some(read) => Some(match read.await {
+                    Err(OpenError::NotFound) => Ok((ParsedText::new(""), encoding.clone(), None)),
+                    result => result,
+                }),
+                None => None,
             };
-            match document {
-                Ok(document) => drop(self.editors.open_model(document)),
-                Err(error) => {
-                    self.show_save_error("file", &target, SaveError::Other(error.to_string()));
+            let old = old.as_deref().or_else(|| contents.as_ref()?.as_ref().ok().map(|(parsed, _, _)| &parsed.lines));
+            let edit = old.and_then(|old| compute_edits(old, &lines, eol));
+            (contents, edit, encoding)
+        });
+        let (scheme, path) = (scheme.to_owned(), path.to_owned());
+        cx.spawn(async move |workbench, cx| {
+            let (contents, edit, encoding) = prepare.await;
+            let saved = workbench.update(cx, |workbench, cx| {
+                let source = workbench.editors.model(&scheme, &path)?;
+                if !source_model.ptr_eq(&Rc::downgrade(&source.model)) || source.text_model().version_id != source_version { return None; }
+                match (before, workbench.editors.model("file", &target)) {
+                    (None, None) => {
+                        let contents = contents?;
+                        if contents.is_err() {
+                            workbench.show_save_error("file", &target, SaveError::Other("Unable to read the target file.".into()));
+                            return None;
+                        }
+                        let document = workbench.file_editor_document("file", &target, false, contents);
+                        workbench.editors.open_model(document);
+                        workbench.editors_changed(cx);
+                    }
+                    (Some((model, version)), Some(editor)) if model.ptr_eq(&Rc::downgrade(&editor.model))
+                        && editor.text_model().version_id == version && editor.document().open_error.is_none() => {}
+                    _ => return None,
+                }
+                workbench.apply_model_update("file", &target, edit, Some(eol), false, cx);
+                let target_model = workbench.editors.model_mut("file", &target)?;
+                target_model.document_mut().encoding = encoding;
+                target_model.set_indentation(indentation);
+                if language != PLAINTEXT && target_model.document().language_id == PLAINTEXT {
+                    workbench.set_model_language("file", &target, &language, cx);
+                }
+                Some(workbench.save_model_with("file".into(), target.clone(), SaveReason::Explicit, SaveOptions { force: true, ..options }, cx))
+            });
+            let Ok(Some(saved)) = saved else {
+                let _ = sender.send(false);
+                return;
+            };
+            let success = saved.await.unwrap_or(false) && workbench.update(cx, |workbench, cx| {
+                // A slow save must never revert edits made since the snapshot or replace a reopened tab.
+                let Some(source) = workbench.editors.model(&scheme, &path) else { return false };
+                if !source_model.ptr_eq(&Rc::downgrade(&source.model)) || source.text_model().version_id != source_version
+                    || workbench.editors.model("file", &target).is_none_or(|model| model.is_dirty()) {
                     return false;
                 }
-            }
-            self.editors_changed(cx);
-        }
-        self.update_model("file", &target, &text, false, cx);
-        let target_model = self.editors.model_mut("file", &target).expect("opened above");
-        target_model.document_mut().encoding = encoding;
-        target_model.document_mut().eol = eol;
-        target_model.set_indentation(indentation);
-        let target_language = target_model.document().language_id.clone();
-        if language != PLAINTEXT && target_language == PLAINTEXT {
-            self.set_model_language("file", &target, &language, cx);
-        }
-        let saved = self.save_model_with("file".into(), target.clone(), SaveReason::Explicit, SaveOptions { force: true, ..options }, cx);
-        if saved_now(saved) != Some(true) {
-            return false;
-        }
+                workbench.finish_save_as(&scheme, &path, &target, selections, scroll, cx);
+                true
+            }).unwrap_or(false);
+            let _ = sender.send(success);
+        }).detach();
+        receiver
+    }
+
+    fn finish_save_as(&mut self, scheme: &str, path: &Path, target: &Path, selections: Vec<crate::editor::Selection>, scroll: crate::editor::Scroll, cx: &mut Context<Self>) {
         let source_index = self.editors.editors.iter().position(|editor| editor.document().is(scheme, path));
         match scheme {
             "untitled" => {
@@ -561,13 +714,12 @@ impl Workbench {
             }
         }
         if let Some(source_index) = source_index {
-            self.replace_editor_with_model(source_index, &target);
+            self.replace_editor_with_model(source_index, target);
             let editor = self.editors.active_mut().expect("just shown");
             editor.set_selections(selections);
             editor.scroll = scroll;
         }
         self.editors_changed(cx);
-        true
     }
 
     /// `replaceEditors`: the editor at `index` closes and `target`'s editor shows in its place, the one already open
@@ -699,6 +851,12 @@ impl Workbench {
         let (lines, eol) = crate::editor::split_lines(text);
         let new_eol = eol.unwrap_or(model.document().eol);
         let edit = compute_edits(&model.document().lines, &lines, new_eol);
+        self.apply_model_update(scheme, path, edit, eol, clean, cx)
+    }
+
+    fn apply_model_update(&mut self, scheme: &str, path: &Path, edit: Option<crate::editor::Replace>, eol: Option<&'static str>, clean: bool, cx: &mut Context<Self>) -> bool {
+        let model = self.editors.model_mut(scheme, path).expect("the caller found the model");
+        let new_eol = eol.unwrap_or(model.document().eol);
         let differs = edit.is_some() || new_eol != model.document().eol;
         if differs {
             model.push_undo_stop();
@@ -722,6 +880,8 @@ impl Workbench {
         self.host.untitled_names_from_content = self.untitled_names_from_content();
         let models: HashSet<(String, PathBuf)> = self.editors.all_editors().map(|model| (model.document().scheme.clone(), model.document().path.clone())).collect();
         self.text_files.stats.retain(|key, _| models.contains(key));
+        self.text_files.reloads.retain(|key, _| models.contains(key));
+        self.text_files.after_open.retain(|id, _| self.editors.editor_by_id(*id).is_some_and(|tab| tab.document().open_error == Some(OpenError::Loading)));
         self.text_files.orphaned.retain(|path| models.iter().any(|(scheme, open)| on_disk(scheme) && open == path));
         self.text_files.preferred_languages.retain(|key| models.contains(key));
         self.watch_visible_file();
@@ -818,13 +978,16 @@ impl Workbench {
                 continue;
             }
             let dirty = model.is_dirty();
+            if change.kind == ChangeType::Deleted {
+                self.text_files.reloads.remove(&(scheme.to_owned(), change.path.clone()));
+            }
             match change.kind {
                 ChangeType::Updated | ChangeType::Added => {
                     if self.text_files.orphaned.remove(&change.path) {
                         cx.notify();
                     }
                     if !dirty {
-                        self.reload_model(scheme, &change.path, cx);
+                        self.reload_model(scheme, &change.path, Reload::Watch, cx);
                     }
                     if self.editors.model(super::save_conflict::CONFLICT_RESOLUTION_SCHEME, &change.path).is_some() {
                         let _ = self.read_conflict_resolution_model(&change.path, cx);
@@ -864,17 +1027,77 @@ impl Workbench {
 
     /// `resolveFromFile` after a change on disk: a file with the stat the model last saw is not read again
     /// (`FILE_NOT_MODIFIED_SINCE`), else its text replaces the model's as `updateModel` does and the model is clean.
-    fn reload_model(&mut self, scheme: &str, path: &Path, cx: &mut Context<Self>) {
-        let Some(disk) = stat(path) else { return };
-        let key = (scheme.to_string(), path.to_path_buf());
-        if self.text_files.stats.get(&key) == Some(&disk) {
+    pub(super) fn reload_model(&mut self, scheme: &str, path: &Path, reason: Reload, cx: &mut Context<Self>) {
+        let watch = matches!(reason, Reload::Watch);
+        let revert = matches!(reason, Reload::Revert);
+        if self.text_files.writes.contains_key(path) {
+            if !watch { self.notify_error("The file is being saved. Try again after saving."); }
             return;
         }
-        let Ok(bytes) = std::fs::read(path) else { return };
-        let encoding = self.editors.model(scheme, path).expect("the caller found the model").document().encoding.clone();
-        self.update_model(scheme, path, &encoding::decode(&bytes, &encoding), true, cx);
-        self.text_files.stats.insert(key, disk);
-        cx.notify();
+        let Some(editor) = self.editors.model(scheme, path) else { return };
+        let model = Rc::downgrade(&editor.model);
+        let version = editor.text_model().version_id;
+        let document = editor.document();
+        let encoding = document.encoding.clone();
+        let language = document.language_id.clone();
+        let old_eol = document.eol;
+        // Don't force a copy on an edit while a slow disk read is pending.
+        let old = std::sync::Arc::downgrade(&document.lines.snapshot());
+        let key = (scheme.to_owned(), path.to_owned());
+        let previous = self.text_files.stats.get(&key).copied();
+        let file = path.to_owned();
+        let codec = encoding.clone();
+        let settings = self.settings.clone();
+        let read = cx.background_executor().spawn(async move {
+            files::unc::check_unc_access(&file)?;
+            let disk = stat(&file);
+            if watch && disk == previous { return Ok::<_, std::io::Error>(None); }
+            let bytes = std::fs::read(&file)?;
+            let codec = match &reason {
+                Reload::Encoding(requested) => {
+                    let overrides = Overrides { resource: Some(&file), override_identifier: Some(&language) };
+                    encoding::read_encoding(&settings.lock().unwrap(), &overrides, Some(requested), encoding::detect_by_bom(&bytes))
+                }
+                _ => codec,
+            };
+            let (lines, eol) = crate::editor::split_lines(&encoding::decode(&bytes, &codec));
+            let Some(old) = old.upgrade() else { return Ok(None) };
+            Ok(Some((disk, codec, compute_edits(&old, &lines, eol.unwrap_or(old_eol)), eol)))
+        });
+        let resource = key.clone();
+        let task = cx.spawn(async move |workbench, cx| {
+            let result = read.await;
+            let _ = workbench.update(cx, |workbench, cx| {
+                workbench.text_files.reloads.remove(&resource);
+                let (scheme, path) = &resource;
+                let Some(editor) = workbench.editors.model_mut(scheme, path) else { return };
+                let dirty = editor.is_dirty();
+                if !model.ptr_eq(&Rc::downgrade(&editor.model)) || (watch && dirty) || editor.text_model().version_id != version
+                    || editor.document().encoding != encoding || workbench.text_files.stats.get(&resource).copied() != previous {
+                    return;
+                }
+                let (disk, codec, edit, eol) = match result {
+                    Ok(Some(result)) => result,
+                    Ok(None) => return,
+                    Err(_) if watch => return,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound && revert => (None, encoding.clone(), None, None),
+                    Err(error) => return workbench.notify_error(format!("Unable to read file '{}' ({error})", path.display())),
+                };
+                if codec != encoding {
+                    editor.document_mut().encoding = codec.clone();
+                    workbench.host.send("ExtHostDocuments", "$acceptEncodingChanged", vec![editor.document().uri(), json!(codec)]);
+                }
+                let sent = workbench.apply_model_update(scheme, path, edit, eol, true, cx);
+                if dirty && !sent && let Some(model) = workbench.editors.model(scheme, path) {
+                    workbench.host.send_dirty_state(&workbench.editors, model, false);
+                }
+                if !watch { workbench.close_save_error(&uri_string(scheme, path), cx); }
+                if let Some(stat) = disk { workbench.text_files.stats.insert(resource, stat); }
+                cx.notify();
+            });
+        });
+        // Replacing a pending task drops its callback, so an older event cannot win.
+        self.text_files.reloads.insert(key, task);
     }
 }
 
@@ -923,11 +1146,6 @@ fn stat(path: &Path) -> Option<Stat> {
     files::unc::check_unc_access(path).ok()?;
     let metadata = std::fs::metadata(path).ok()?;
     Some((metadata.modified().ok()?, metadata.len()))
-}
-
-/// The answer of a save that finished without waiting, as a file save does.
-pub(super) fn saved_now(mut saved: oneshot::Receiver<bool>) -> Option<bool> {
-    saved.try_recv().ok().flatten()
 }
 
 impl Workbench {

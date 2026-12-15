@@ -1325,8 +1325,7 @@ impl Workbench {
             None => match self.editors.models.iter().position(|model| model.document().is_on_disk(scheme, &path)) {
                 Some(index) => self.editors.show_model(index, !pinned),
                 None => {
-                    let document = self.read_file_editor_document(scheme, &path, false, false);
-                    self.editors.open(document, !pinned);
+                    self.load_file_editor(scheme, &path, !pinned, None, false, false, cx);
                 }
             },
         }

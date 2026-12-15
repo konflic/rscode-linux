@@ -1198,17 +1198,25 @@ impl Workbench {
         }
         let range = found.range;
         self.open_file(path.clone(), pinned, window, cx);
-        let Some(editor) = self.editors.active().filter(|editor| editor.document().path == path) else { return };
+        if self.editors.active().is_none_or(|editor| editor.document().path != path) { return; }
+        if !self.defer_navigation(move |workbench, cx| workbench.reveal_search_range(range, cx)) {
+            self.reveal_search_range(range, cx);
+        }
+        match preserve_focus {
+            true => window.focus(&self.search.focus.clone(), cx),
+            false => window.focus(&self.editor_focus.clone(), cx),
+        }
+    }
+
+    fn reveal_search_range(&mut self, range: search::text_search::SearchRange, cx: &mut Context<Self>) {
+        let Some(editor) = self.editors.active() else { return };
+        let path = editor.document().path.clone();
         let document = editor.document();
         let lines = &document.lines;
         let column = |line: usize, utf16: usize| lines.get(line).map_or(utf16, |text| char_column(text, utf16)) + 1;
         let text_range = TextRange { start_line_number: range.start_line + 1, start_column: column(range.start_line, range.start_column), end_line_number: range.end_line + 1, end_column: column(range.end_line, range.end_column) };
         drop(document);
         self.select_range(&path, text_range, cx);
-        match preserve_focus {
-            true => window.focus(&self.search.focus.clone(), cx),
-            false => window.focus(&self.editor_focus.clone(), cx),
-        }
     }
 
     /// replaceService.ts `openReplacePreview`: the file against its replace preview, in the diff editor.

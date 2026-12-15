@@ -2,7 +2,7 @@
 //! or UTF-16 zero bytes is guessed by upstream's jschardet in a Bun worker (encoding_guess/worker.mjs), started on
 //! the first guess and kept for the process.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -36,8 +36,21 @@ pub fn detect(bytes: &[u8], settings: &Settings, path: Option<&Path>, auto_guess
     detect_from_buffer(bytes, auto_guess, candidates)
 }
 
+/// Sample only the prefix the detector consumes, even for files without a known size.
+fn sample(reader: impl Read) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(GUESS_MAX_BYTES as u64).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+pub fn guess_file(path: &Path, candidates: Option<Value>) -> std::io::Result<Option<String>> {
+    files::unc::check_unc_access(path)?;
+    let bytes = sample(std::fs::File::open(path)?)?;
+    Ok(detect_from_buffer(&bytes, true, candidates))
+}
+
 /// `detectEncodingFromBuffer`.
-fn detect_from_buffer(bytes: &[u8], auto_guess: bool, candidates: Option<Value>) -> Option<String> {
+pub(crate) fn detect_from_buffer(bytes: &[u8], auto_guess: bool, candidates: Option<Value>) -> Option<String> {
     let detected = encoding::detect(bytes);
     if !auto_guess || detected.encoding.is_some() || detected.seems_binary {
         return detected.encoding.map(str::to_string);
@@ -52,7 +65,12 @@ fn guess(bytes: &[u8], candidates: Option<Value>) -> Option<String> {
         *worker = start_worker(APP_ROOT.get()?).ok();
     }
     let running = worker.as_mut()?;
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    const HEX: &[u8] = b"0123456789abcdef";
+    for &byte in bytes {
+        hex.push(HEX[usize::from(byte >> 4)] as char);
+        hex.push(HEX[usize::from(byte & 15)] as char);
+    }
     let request = json!({ "bytes": hex, "candidates": candidates }).to_string() + "\n";
     let mut answer = String::new();
     if running.stdin.write_all(request.as_bytes()).is_err() || running.stdout.read_line(&mut answer).unwrap_or(0) == 0 {

@@ -1573,6 +1573,7 @@ pub(super) mod tests {
             word_pattern: None,
             block_comment: None,
             tokens: Default::default(),
+            initial_guides: None,
             too_large_for_tokenization: false,
             open_error: None,
         };

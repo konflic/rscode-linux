@@ -18,6 +18,7 @@ impl Workbench {
         // A search editor's read error is no EditorOpenError: the generic actions, not Create File.
         let search_editor = editor.document().scheme == super::search_editor_view::SEARCH_EDITOR_SCHEME;
         let (icon, color, label, buttons): (&str, &str, String, &[&'static str]) = match error {
+            OpenError::Loading => ("loading", "foreground", "Opening File…".into(), &[]),
             OpenError::NotFound if search_editor => ("error", "editorError.foreground", "The editor could not be opened because the file was not found.".into(), &["Try Again", "Show Logs"]),
             OpenError::Binary(_) => ("warning", "editorWarning.foreground", "The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.".into(), &["Open Anyway"]),
             OpenError::TooLarge(size) => (
@@ -106,15 +107,14 @@ impl Workbench {
             }
             (Some(OpenError::Failed), "Try Again") => self.reopen_file_editor(&scheme, &path, false, false, cx),
             (Some(OpenError::Failed), _) => drop(self.execute_command("workbench.action.showWindowLog", Vec::new(), window, cx)),
-            (None, _) => {}
+            (None | Some(OpenError::Loading), _) => {}
         }
     }
 
     /// `group.openEditor(input)` again: the active group's editor of `path` resolves its model anew.
     pub(super) fn reopen_file_editor(&mut self, scheme: &str, path: &Path, unlimited: bool, as_text: bool, cx: &mut Context<Self>) {
         let Some(index) = self.editors.editors.iter().position(|editor| editor.document().is_on_disk(scheme, path)) else { return };
-        let document = self.read_file_editor_document(scheme, path, unlimited, as_text);
-        self.editors.reload(index, document);
+        self.load_file_editor(scheme, path, false, Some(index), unlimited, as_text, cx);
         self.editors_changed(cx);
         cx.notify();
     }

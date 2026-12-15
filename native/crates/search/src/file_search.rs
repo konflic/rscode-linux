@@ -2,6 +2,7 @@
 //! `rg --files`, then applies the query's file pattern, includes and the excludes ripgrep cannot express (sibling
 //! clauses, `!` exceptions, absolute patterns).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,7 @@ struct FileWalker<'a> {
     query: &'a Query,
     file_pattern: String,
     normalized_file_pattern_lowercase: Option<String>,
+    file_glob: Option<Glob>,
     include_pattern: Option<Glob>,
     max_results: Option<usize>,
     result_count: usize,
@@ -61,6 +63,7 @@ impl<'a> FileWalker<'a> {
         }
         FileWalker {
             query,
+            file_glob: (query.glob_file_pattern && !file_pattern.is_empty() && file_pattern != "*").then(|| glob::parse(&file_pattern, options)),
             file_pattern,
             normalized_file_pattern_lowercase,
             include_pattern: query.include_pattern.as_ref().map(|include| glob::parse_expression(include, options)),
@@ -112,26 +115,25 @@ impl<'a> FileWalker<'a> {
         let (args, sibling_clauses) = rg_args(self.query, folder_query, exclude.expression(), exclude_exceptions);
         let reincluded_filter = exclude_exceptions.map(|_| self.exception_run_filter(folder_query));
         let mut relative_files = Vec::new();
-        let finished = ripgrep::run(rg, &args, root, cancellation, follows_symlinks, &mut |line| {
-            let relative_path: String = line.nfc().collect();
-            if relative_path.is_empty() || paths_to_skip.is_some_and(|skip| skip.contains(&relative_path)) {
+        let finished = ripgrep::run(rg, &args, root, cancellation, follows_symlinks, 0, &mut |relative_path| {
+            if relative_path.is_empty() || paths_to_skip.is_some_and(|skip| skip.contains(relative_path)) {
                 return true;
             }
             if let Some(reincluded) = &reincluded_filter
-                && (seen_paths.as_ref().is_some_and(|seen| seen.contains(&relative_path)) || !reincluded(&relative_path))
+                && (seen_paths.as_ref().is_some_and(|seen| seen.contains(relative_path)) || !reincluded(relative_path))
             {
                 return true;
             }
             if let Some(seen) = seen_paths.as_mut()
-                && (exclude_exceptions.is_some() || self.folder_excludes[root].is_excepted(&relative_path, None))
+                && (exclude_exceptions.is_some() || self.folder_excludes[root].is_excepted(relative_path, None))
             {
-                seen.insert(relative_path.clone());
+                seen.insert(relative_path.to_owned());
             }
             if !sibling_clauses.is_empty() {
-                relative_files.push(relative_path);
+                relative_files.push(relative_path.to_owned());
                 return true;
             }
-            self.match_file(&mut report_result, root, &self.search_path(folder_query, &relative_path), &relative_path);
+            self.match_file(&mut report_result, root, &self.search_path(folder_query, relative_path), relative_path);
             !self.is_limit_hit
         })
         .map_err(|error| error.to_string())?;
@@ -244,16 +246,18 @@ impl<'a> FileWalker<'a> {
             return true;
         }
         match &self.normalized_file_pattern_lowercase {
+            // Normalize only the fuzzy comparison. Linux paths must round-trip exactly.
+            Some(query) if !search_path.is_ascii() => fuzzy_contains(&search_path.nfc().collect::<String>(), query),
             Some(query) => fuzzy_contains(search_path, query),
-            None => glob::match_pattern(&self.file_pattern, search_path, Options { ignore_case: self.query.ignore_glob_case, ..Options::default() }),
+            None => self.file_glob.as_ref().is_some_and(|glob| glob.matches(search_path, None, None).is_some()),
         }
     }
 
     /// `getSearchPath`: with several folders the folder name leads, so patterns can tell `a/package.json` from `b/package.json`.
-    fn search_path(&self, folder_query: &FolderQuery, relative_path: &str) -> String {
+    fn search_path<'p>(&self, folder_query: &FolderQuery, relative_path: &'p str) -> Cow<'p, str> {
         match &folder_query.folder_name {
-            Some(name) => format!("{name}/{relative_path}"),
-            None => relative_path.to_string(),
+            Some(name) => Cow::Owned(format!("{name}/{relative_path}")),
+            None => Cow::Borrowed(relative_path),
         }
     }
 }
@@ -272,18 +276,12 @@ fn add_entry(tree: &mut HashMap<String, Vec<String>>, relative_path: &str) {
 
 /// `getRgArgs` (ripgrepFileSearch.ts) and the sibling clauses ripgrep cannot evaluate.
 fn rg_args(query: &Query, folder_query: &FolderQuery, exclude: &Expression, exclude_exceptions: Option<&[String]>) -> (Vec<String>, Expression) {
-    let mut args: Vec<String> = ["--files", "--hidden", "--case-sensitive", "--no-require-git"].map(String::from).to_vec();
+    let mut args: Vec<String> = ["--files", "--null", "--hidden", "--case-sensitive", "--no-require-git"].map(String::from).to_vec();
     if query.ignore_glob_case {
         args.extend(["--glob-case-insensitive", "--ignore-file-case-insensitive"].map(String::from));
     }
     let mut push_glob = |glob: String| {
-        // macOS file names may be stored decomposed, so the glob goes in both forms.
-        let decomposed: String = glob.nfd().collect();
-        let differs = decomposed != glob;
         args.extend(["-g".to_string(), glob]);
-        if differs {
-            args.extend(["-g".to_string(), decomposed]);
-        }
     };
     let mut sibling_clauses = Expression::new();
     match exclude_exceptions {
@@ -420,7 +418,7 @@ fn prepare_query_lowercase(original: &str) -> String {
     if normalized.chars().count() > 1 && normalized.ends_with('#') {
         normalized.pop();
     }
-    normalized.to_lowercase()
+    normalized.nfc().collect::<String>().to_lowercase()
 }
 
 /// `strings.fuzzyContains`: the query's characters appear in the target in order.
@@ -473,7 +471,7 @@ mod tests {
         assert_eq!(
             args,
             [
-                "--files", "--hidden", "--case-sensitive", "--no-require-git", "-g", "/src/**", "-g", "**/*.ts", "-g", "!**/node_modules", "-g",
+                "--files", "--null", "--hidden", "--case-sensitive", "--no-require-git", "-g", "/src/**", "-g", "**/*.ts", "-g", "!**/node_modules", "-g",
                 "!/out", "--follow", "--no-config"
             ]
         );
@@ -484,7 +482,7 @@ mod tests {
     fn rg_args_of_an_exception_run_skip_ignore_files() {
         let folder = FolderQuery { folder: "/w".into(), ignore_symlinks: true, ..FolderQuery::default() };
         let (args, _) = rg_args(&Query::default(), &folder, &Expression::new(), Some(&["**/keep".to_string()]));
-        assert_eq!(args[4..], ["-g", "**/keep", "-g", "**/keep/**", "-g", "!**/.git", "-g", "!**/.svn", "-g", "!**/.hg", "-g", "!**/.jj", "--no-ignore", "--no-config"]);
+        assert_eq!(args[5..], ["-g", "**/keep", "-g", "**/keep/**", "-g", "!**/.git", "-g", "!**/.svn", "-g", "!**/.hg", "-g", "!**/.jj", "--no-ignore", "--no-config"]);
     }
 
     #[test]
@@ -502,6 +500,26 @@ mod tests {
         let mut found = Vec::new();
         search(&query, &folder.join("rg"), &Cancellation::default(), &mut |_, path| found.push(path.to_string())).unwrap();
         assert_eq!(found, ["a.txt", "b.txt", "c.txt"]);
+    }
+
+    #[test]
+    fn linux_paths_round_trip_through_file_and_fuzzy_search() {
+        let folder = std::env::temp_dir().join(format!("search-linux-paths-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let names = ["cafe\u{301}.txt", "café.txt", "line\nbreak.txt"];
+        for name in names {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        let mut query = Query { folder_queries: vec![FolderQuery { folder: folder.clone(), ..FolderQuery::default() }], ..Query::default() };
+        for (pattern, glob, expected) in [("", false, &names[..]), ("café", false, &names[..2]), ("café.txt", true, &names[1..2])] {
+            query.file_pattern = Some(pattern.into());
+            query.glob_file_pattern = glob;
+            let mut found = Vec::new();
+            search(&query, Path::new("rg"), &Cancellation::default(), &mut |_, path| found.push(path.to_owned())).unwrap();
+            found.sort();
+            assert_eq!(found, expected);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

@@ -384,6 +384,11 @@ impl Workbench {
 
     /// `applyTextEditorOptions` with a `selectionRevealType`.
     pub(super) fn select_range_revealed(&mut self, path: &Path, range: TextRange, reveal: VerticalReveal, cx: &mut Context<Self>) {
+        if self.editors.active().is_some_and(|tab| tab.document().path == path && tab.document().open_error == Some(crate::editor::OpenError::Loading)) {
+            let path = path.to_owned();
+            self.defer_navigation(move |workbench, cx| workbench.select_range_revealed(&path, range, reveal, cx));
+            return;
+        }
         let viewport = self.editors.viewport;
         let Some(editor) = self.editors.active_mut().filter(|editor| editor.document().path == path) else { return };
         let document = editor.document();

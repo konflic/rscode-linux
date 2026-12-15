@@ -377,20 +377,41 @@ impl Workbench {
             return Outcome::done();
         }
         let names: Vec<String> = dirty.iter().map(|index| self.editor_name(&self.editors.editors[*index])).collect();
+        let group = self.editors.id;
+        let ids = |indices: &[usize]| indices.iter().map(|&index| self.editors.editors[index].model_id).collect::<Vec<_>>();
+        let (tabs, modified) = (ids(&indices), ids(&dirty));
         let answer = self.show_save_confirm(&names, window, cx);
         let (sender, receiver) = futures::channel::oneshot::channel();
         cx.spawn_in(window, async move |workbench, cx| {
-            let answer = answer.await;
-            let _ = workbench.update(cx, |workbench, cx| match answer {
+            let locate = |workbench: &Workbench, ids: &[u32]| {
+                workbench.editors.editors.iter().enumerate().filter_map(|(index, tab)| ids.contains(&tab.model_id).then_some(index)).collect::<Vec<_>>()
+            };
+            let confirmed = match answer.await {
                 Ok(ConfirmResult::Save) => {
-                    for index in &dirty {
-                        drop(workbench.save_editor(*index, cx));
+                    let saves = workbench.update(cx, |workbench, cx| {
+                        if workbench.editors.id != group { return Vec::new(); }
+                        locate(workbench, &modified).into_iter().map(|index| workbench.save_editor(index, cx)).collect()
+                    });
+                    if let Ok(saves) = saves && futures::future::join_all(saves).await.into_iter().all(|saved| saved == Ok(true)) {
+                        Some(false)
+                    } else {
+                        None
                     }
-                    workbench.discard_and_close(&[], &indices, cx);
                 }
-                Ok(ConfirmResult::DontSave) => workbench.discard_and_close(&dirty, &indices, cx),
-                _ => {}
-            });
+                Ok(ConfirmResult::DontSave) => Some(true),
+                _ => None,
+            };
+            if let Some(discard) = confirmed {
+                let _ = workbench.update(cx, |workbench, cx| {
+                    if workbench.editors.id != group { return; }
+                    let indices = locate(workbench, &tabs);
+                    let dirty = if discard { locate(workbench, &modified) } else { Vec::new() };
+                    // A save only covers its snapshot. Never close over newer edits.
+                    if indices.iter().all(|&index| dirty.contains(&index) || !workbench.tab_is_dirty(index) || workbench.tab_is_opened_in_other_group(index)) {
+                        workbench.discard_and_close(&dirty, &indices, cx);
+                    }
+                });
+            }
             let _ = sender.send(Ok(Value::Null));
         })
         .detach();
@@ -402,7 +423,12 @@ impl Workbench {
         indices.sort_unstable();
         let mut closed = false;
         for index in indices.into_iter().rev() {
-            if self.revert_editor(index, cx) {
+            let document = self.editors.editors[index].document();
+            let (scheme, path) = (document.scheme.clone(), document.path.clone());
+            drop(document);
+            if crate::editor::on_disk(&scheme) {
+                self.reload_model(&scheme, &path, super::text_files::Reload::Revert, cx);
+            } else if self.revert_editor(index, cx) {
                 self.editors.close(index);
                 closed = true;
             }

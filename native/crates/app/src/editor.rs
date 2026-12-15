@@ -76,12 +76,84 @@ pub use multicursor::{ANNOUNCES_CURSOR_CHANGE, ColumnSelectData, Reveal};
 pub use snippet::{SnippetText, expand as expand_snippet};
 pub use view::{LINE_HEIGHT, Scrollbar, VERTICAL_SCROLLBAR_WIDTH, VerticalReveal, Viewport};
 
+/// A background reader takes an immutable snapshot in constant time. Edits normally
+/// have unique ownership again by the time the worker starts disk I/O.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+#[serde(transparent)]
+pub struct DocumentLines(Arc<Vec<String>>);
+
+impl DocumentLines {
+    pub fn snapshot(&self) -> Arc<Vec<String>> {
+        self.0.clone()
+    }
+}
+
+impl std::ops::Deref for DocumentLines {
+    type Target = Vec<String>;
+    fn deref(&self) -> &Self::Target { &self.0 }
+}
+
+impl std::ops::DerefMut for DocumentLines {
+    fn deref_mut(&mut self) -> &mut Self::Target { Arc::make_mut(&mut self.0) }
+}
+
+impl From<Vec<String>> for DocumentLines {
+    fn from(lines: Vec<String>) -> Self { Self(Arc::new(lines)) }
+}
+
+impl FromIterator<String> for DocumentLines {
+    fn from_iter<I: IntoIterator<Item = String>>(lines: I) -> Self { Vec::from_iter(lines).into() }
+}
+
+impl<'a> IntoIterator for &'a DocumentLines {
+    type Item = &'a String;
+    type IntoIter = std::slice::Iter<'a, String>;
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+
+impl<T, const N: usize> PartialEq<[T; N]> for DocumentLines where String: PartialEq<T> {
+    fn eq(&self, other: &[T; N]) -> bool { self.as_slice() == other.as_slice() }
+}
+
+#[cfg(test)]
+impl<T> PartialEq<&[T]> for DocumentLines where String: PartialEq<T> {
+    fn eq(&self, other: &&[T]) -> bool { self.as_slice() == *other }
+}
+
+#[cfg(test)]
+impl<T> PartialEq<Vec<T>> for DocumentLines where String: PartialEq<T> {
+    fn eq(&self, other: &Vec<T>) -> bool { self.as_slice() == other.as_slice() }
+}
+
+/// The parts of a file that can be prepared without the UI-owned grammar registry.
+pub(crate) struct ParsedText {
+    pub lines: Vec<String>,
+    eol: Option<&'static str>,
+    large: bool,
+    indent: Option<(String, Indentation, bool, Vec<usize>)>,
+}
+
+impl ParsedText {
+    pub fn new(text: &str) -> Self {
+        let (lines, eol) = split_lines(text);
+        let large = too_large_for_tokenization(text, lines.len());
+        Self { lines, eol, large, indent: None }
+    }
+
+    pub fn prepare_indent(&mut self, language: String, options: config::indentation::CreationOptions, off_side: bool) {
+        let indentation = indentation_from_options(&self.lines, options);
+        let guides = indent_guides(&self.lines, indentation.tab_size, indentation.indent_size(), off_side);
+        self.indent = Some((language, indentation, off_side, guides));
+    }
+}
+
 pub struct TextDocument {
     /// The URI scheme: "file", "untitled", or the scheme of an extension's file system provider.
     pub scheme: String,
     /// The file path, or the URI path for other schemes.
     pub path: PathBuf,
-    pub lines: Vec<String>,
+    pub lines: DocumentLines,
+    pub(crate) initial_guides: Option<Vec<usize>>,
     pub eol: &'static str,
     /// The `textFileService` encoding id, such as "utf8", "utf8bom" or "windows1252".
     pub encoding: String,
@@ -105,6 +177,7 @@ pub struct TextDocument {
 /// The errors textFileEditor.ts `handleSetInputError` turns into an editor placeholder.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpenError {
+    Loading,
     /// `FILE_IS_BINARY` with the file's size in bytes: binaryEditor.ts.
     Binary(u64),
     /// `FILE_TOO_LARGE` with the file's size in bytes, over `workbench.editorLargeFileConfirmation`.
@@ -176,7 +249,11 @@ impl TextDocument {
     }
 
     pub fn from_text(scheme: &str, path: &Path, text: &str, encoding: String, language_id: Option<&str>, languages: &Languages, settings: &Settings) -> Self {
-        let (lines, found_eol) = split_lines(text);
+        Self::from_parsed(scheme, path, ParsedText::new(text), encoding, language_id, languages, settings)
+    }
+
+    pub(crate) fn from_parsed(scheme: &str, path: &Path, parsed: ParsedText, encoding: String, language_id: Option<&str>, languages: &Languages, settings: &Settings) -> Self {
+        let ParsedText { lines, eol: found_eol, large, indent } = parsed;
         let associations = settings.get_value(Some("files.associations"), &Overrides::default()).unwrap_or_default();
         let (uri_path, _) = split_query(scheme, path);
         let configured = Languages::configured_language(&associations, uri_path);
@@ -185,11 +262,15 @@ impl TextDocument {
         let folding_markers = languages.folding_markers(&language_id);
         let word_pattern = languages.rules(&language_id).and_then(|rules| rules.word_pattern.clone());
         let block_comment = languages.block_comment(&language_id).map(|(start, end)| (start.to_string(), end.to_string()));
-        let indentation = creation_indentation(&lines, settings, path, &language_id);
+        let (indentation, initial_guides) = match indent {
+            Some((language, indentation, off, guides)) if language == language_id && off == off_side => (indentation, Some(guides)),
+            _ => (creation_indentation(&lines, settings, path, &language_id), None),
+        };
         let eol = found_eol.unwrap_or_else(|| default_eol(settings, path, &language_id));
-        let too_large_for_tokenization = too_large_for_tokenization(text, lines.len(), settings, path, &language_id);
+        let overrides = Overrides { resource: Some(path), override_identifier: Some(&language_id) };
+        let too_large_for_tokenization = large && settings.get_value(Some("editor.largeFileOptimizations"), &overrides) != Some(serde_json::Value::Bool(false));
         let tokens = languages.tokenization(&language_id, settings, too_large_for_tokenization, &lines);
-        TextDocument { scheme: scheme.to_string(), path: path.to_path_buf(), lines, eol, encoding, language_id, indentation, off_side, folding_markers, word_pattern, block_comment, tokens, too_large_for_tokenization, open_error: None }
+        TextDocument { scheme: scheme.to_string(), path: path.to_path_buf(), lines: lines.into(), initial_guides, eol, encoding, language_id, indentation, off_side, folding_markers, word_pattern, block_comment, tokens, too_large_for_tokenization, open_error: None }
     }
 
     pub fn uri_string(&self) -> String {
@@ -266,7 +347,10 @@ pub fn has_fragment(scheme: &str) -> bool {
 /// The indentation a model starts with (`TextModel.resolveOptions` from `getCreationOptions`): the language's
 /// `editor.tabSize` and `editor.insertSpaces`, guessed from the text when `editor.detectIndentation` is on.
 fn creation_indentation(lines: &[String], settings: &Settings, path: &Path, language_id: &str) -> Indentation {
-    let options = creation_options(&settings.configuration, path, language_id);
+    indentation_from_options(lines, creation_options(&settings.configuration, path, language_id))
+}
+
+fn indentation_from_options(lines: &[String], options: config::indentation::CreationOptions) -> Indentation {
     let configured = Indentation { tab_size: options.tab_size, indent_size: options.indent_size, insert_spaces: options.insert_spaces };
     match options.detect_indentation {
         true => guess_indentation(lines, Indentation { indent_size: None, ..configured }),
@@ -456,25 +540,25 @@ pub fn active_indent_guide(levels: &[usize], line: usize) -> (Range<usize>, usiz
 /// The indent level of each line, as `getLinesIndentGuides` (guidesTextModelPart.ts) computes it:
 /// a blank line takes its level from the lines with content around it.
 pub fn indent_guides(lines: &[String], tab_size: usize, indent_size: usize, off_side: bool) -> Vec<usize> {
-    let indents: Vec<Option<usize>> = lines.iter().map(|line| indent_level(line, tab_size)).collect();
+    // Fill each run of blank lines once, including a trailing run.
     let mut levels = Vec::with_capacity(lines.len());
-    for (index, indent) in indents.iter().enumerate() {
-        if let Some(indent) = indent {
-            levels.push(indent.div_ceil(indent_size));
-            continue;
+    let mut above = None;
+    for (index, line) in lines.iter().enumerate() {
+        let Some(indent) = indent_level(line, tab_size) else { continue };
+        let level = indent.div_ceil(indent_size);
+        if levels.len() < index {
+            let blank = match above {
+                None => 0,
+                Some(previous) if previous < indent => 1 + previous / indent_size,
+                Some(previous) if previous == indent || off_side => level,
+                Some(_) => 1 + indent / indent_size,
+            };
+            levels.resize(index, blank);
         }
-        let above = indents[..index].iter().rev().find_map(|indent| *indent);
-        let below = indents[index + 1..].iter().find_map(|indent| *indent);
-        let level = match (above, below) {
-            (Some(above), Some(below)) if above < below => 1 + above / indent_size,
-            (Some(above), Some(below)) if above == below => below.div_ceil(indent_size),
-            (Some(_), Some(below)) if off_side => below.div_ceil(indent_size),
-            (Some(_), Some(below)) => 1 + below / indent_size,
-            // At the top or bottom of the file.
-            _ => 0,
-        };
         levels.push(level);
+        above = Some(indent);
     }
+    levels.resize(lines.len(), 0);
     levels
 }
 
@@ -675,13 +759,9 @@ pub fn column_at_visible(line: &str, target: f32, tab_size: usize) -> usize {
 
 /// textModel.ts `LARGE_FILE_SIZE_THRESHOLD` (UTF-16 units) and `LARGE_FILE_LINE_COUNT_THRESHOLD`, with
 /// `editor.largeFileOptimizations` on.
-fn too_large_for_tokenization(text: &str, line_count: usize, settings: &Settings, path: &Path, language_id: &str) -> bool {
+fn too_large_for_tokenization(text: &str, line_count: usize) -> bool {
     const LARGE_FILE_SIZE_THRESHOLD: usize = 20 * 1024 * 1024;
     const LARGE_FILE_LINE_COUNT_THRESHOLD: usize = 300 * 1000;
-    let overrides = Overrides { resource: Some(path), override_identifier: Some(language_id) };
-    if settings.get_value(Some("editor.largeFileOptimizations"), &overrides) == Some(serde_json::Value::Bool(false)) {
-        return false;
-    }
     // A UTF-16 length is at most the UTF-8 one, so only a long text needs counting.
     line_count > LARGE_FILE_LINE_COUNT_THRESHOLD || (text.len() > LARGE_FILE_SIZE_THRESHOLD && text.encode_utf16().count() > LARGE_FILE_SIZE_THRESHOLD)
 }
@@ -849,9 +929,9 @@ impl TextModel {
 }
 
 impl OpenEditor {
-    fn new(document: TextDocument, preview: bool, model_id: u32, undo_redo: edit_stack::UndoService) -> Self {
+    fn new(mut document: TextDocument, preview: bool, model_id: u32, undo_redo: edit_stack::UndoService) -> Self {
         let indentation = document.indentation;
-        let guides = indent_guides(&document.lines, indentation.tab_size, indentation.indent_size(), document.off_side);
+        let guides = document.initial_guides.take().unwrap_or_else(|| indent_guides(&document.lines, indentation.tab_size, indentation.indent_size(), document.off_side));
         let model = TextModel { document, version_id: 1, history: History::default(), undo_redo, initial_undo_redo_snapshot: None, guides, host_reference: None, host_reference_length: 0, associated_file: false, preferred_name: None, markers: Vec::new(), markers_truncated: false, edits: Vec::new(), custom_document_dirty: false, semantic_tokens: Default::default() };
         Self::of_model(Rc::new(RefCell::new(model)), preview, model_id)
     }
@@ -1349,6 +1429,22 @@ impl EditorGroup {
         self.activate(index);
     }
 
+    /// Complete a slow open in place. The tab may have moved or been split while reading.
+    pub fn resolve_loading(&mut self, loading: &SharedModel, document: TextDocument) {
+        let mut loaded = OpenEditor::new(document, false, 0, self.undo_redo.clone());
+        self.disposed.restore(&mut loaded);
+        self.restore_view_state(&mut loaded);
+        let shared = loaded.model.clone();
+        let mut first = Some(loaded);
+        for tab in self.all_editors_mut().filter(|tab| Rc::ptr_eq(&tab.model, loading)) {
+            let mut editor = first.take().unwrap_or_else(|| OpenEditor::of_model(shared.clone(), tab.preview, tab.model_id));
+            editor.model_id = tab.model_id;
+            editor.preview = tab.preview;
+            editor.sticky = tab.sticky;
+            *tab = editor;
+        }
+    }
+
     /// `replaceEditors`: the editor at `index` shows `model`, in the old editor's place in the tabs and the recency order.
     pub fn replace_model(&mut self, index: usize, model: SharedModel) {
         self.next_model_id += 1;
@@ -1384,13 +1480,16 @@ impl EditorGroup {
             return OpenEditor::of_model(open.model.clone(), preview, self.next_model_id);
         }
         let mut model = OpenEditor::new(document, preview, self.next_model_id, self.undo_redo.clone());
-        self.disposed.restore(&mut model);
+        if model.document().open_error != Some(OpenError::Loading) {
+            self.disposed.restore(&mut model);
+        }
         model
     }
 
     /// A model whose editor went: its file's view state is kept; a model something else references stays, else it
     /// is disposed.
     fn keep_or_dispose(&mut self, model: OpenEditor) {
+        if model.document().open_error == Some(OpenError::Loading) { return; }
         self.save_view_state(&model);
         // A diff's side editors hold the model too, but the model stays in `models` for `model` to find.
         let side_editors = self.diffs.values().flat_map(|diff| [&diff.original_editor, &diff.modified_editor]).flatten().chain(self.multi_diffs.values().flat_map(MultiDiffInput::editors)).chain(self.merges.values().flat_map(|merge| &merge.input_editors).flatten()).chain(self.peek_editors.iter().map(|peek| &peek.editor));
@@ -2127,7 +2226,7 @@ mod tests {
         let document = |name: &str| TextDocument {
             scheme: "file".into(),
             path: PathBuf::from(name),
-            lines: vec![String::new()],
+            lines: vec![String::new()].into(),
             eol: "\n",
             encoding: "utf8".into(),
             language_id: "plaintext".into(),
@@ -2137,6 +2236,7 @@ mod tests {
             word_pattern: None,
             block_comment: None,
             tokens: Tokenization::default(),
+            initial_guides: None,
             too_large_for_tokenization: false,
             open_error: None,
         };
@@ -2159,7 +2259,7 @@ mod tests {
         let document = |name: &str| TextDocument {
             scheme: "file".into(),
             path: PathBuf::from(name),
-            lines: vec![String::new()],
+            lines: vec![String::new()].into(),
             eol: "\n",
             encoding: "utf8".into(),
             language_id: "plaintext".into(),
@@ -2169,6 +2269,7 @@ mod tests {
             word_pattern: None,
             block_comment: None,
             tokens: Tokenization::default(),
+            initial_guides: None,
             too_large_for_tokenization: false,
             open_error: None,
         };
@@ -2219,7 +2320,7 @@ mod tests {
         let document = TextDocument {
             scheme: "file".into(),
             path: PathBuf::from("/w/a.txt"),
-            lines: lines("Port notes\nport Port"),
+            lines: lines("Port notes\nport Port").into(),
             eol: "\n",
             encoding: "utf8".into(),
             language_id: "plaintext".into(),
@@ -2229,6 +2330,7 @@ mod tests {
             word_pattern: None,
             block_comment: None,
             tokens: Tokenization::default(),
+            initial_guides: None,
             too_large_for_tokenization: false,
             open_error: None,
         };

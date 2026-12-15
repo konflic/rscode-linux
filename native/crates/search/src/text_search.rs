@@ -156,7 +156,7 @@ fn search_with_ripgrep(
     let mut parser = RipgrepParser::new(query.max_results.unwrap_or(DEFAULT_MAX_SEARCH_RESULTS), preview);
     let mut stopped = false;
     let mut reported_results: HashMap<String, usize> = HashMap::new();
-    let finished = ripgrep::run(rg, &args, &options.folder, cancellation, options.follow_symlinks, &mut |line| {
+    let finished = ripgrep::run(rg, &args, &options.folder, cancellation, options.follow_symlinks, b'\n', &mut |line| {
         let results = parser.handle_line(line);
         for result in results {
             if options.follow_symlinks {

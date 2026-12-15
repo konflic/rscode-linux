@@ -218,6 +218,16 @@ impl Workbench {
         self.end_marker_session();
         let Some(path) = crate::editor_history::file_path(&marker.resource) else { return cx.notify() };
         self.open_file(path, false, window, cx);
+        if self.editors.active().is_some_and(|tab| tab.document().open_error == Some(crate::editor::OpenError::Loading)) {
+            self.defer_navigation(move |workbench, cx| workbench.in_window(cx, move |workbench, window, cx| {
+                workbench.reveal_file_marker(marker, forward, multi_file, window, cx);
+            }));
+            return;
+        }
+        self.reveal_file_marker(marker, forward, multi_file, window, cx);
+    }
+
+    fn reveal_file_marker(&mut self, marker: Arc<Marker>, forward: bool, multi_file: bool, window: &mut Window, cx: &mut Context<Self>) {
         let viewport = self.editors.viewport;
         let Some(editor) = self.editors.active_mut().filter(|editor| editor.document().uri_string() == marker.resource) else { return cx.notify() };
         let document = editor.document();
@@ -551,6 +561,15 @@ impl Workbench {
             return;
         }
         self.open_file(path, true, window, cx);
+        if self.editors.active().is_some_and(|tab| tab.document().open_error == Some(crate::editor::OpenError::Loading)) {
+            let related = related.clone();
+            self.defer_navigation(move |workbench, cx| workbench.select_related_marker(&related, cx));
+            return;
+        }
+        self.select_related_marker(related, cx);
+    }
+
+    fn select_related_marker(&mut self, related: &Value, cx: &mut Context<Self>) {
         let viewport = self.editors.viewport;
         let Some(editor) = self.editors.active_mut() else { return };
         let line = related["startLineNumber"].as_u64().unwrap_or(1) as usize;

@@ -363,7 +363,7 @@ async fn confirm_before_shutdown(workbench: &WeakEntity<Workbench>, cx: &mut Asy
                 return false;
             };
             let saved = futures::future::join_all(saves).await;
-            !saved.into_iter().all(|saved| saved == Ok(true))
+            !saved.into_iter().all(|saved| saved == Ok(true)) || workbench.read_with(cx, |workbench, _| !workbench.dirty_editors_in_groups().is_empty()).unwrap_or(false)
         }
         ConfirmResult::DontSave => {
             let _ = workbench.update(cx, |workbench, cx| {

@@ -429,6 +429,7 @@ fn tooltip_content(state: &State, mode: &str) -> TooltipContent {
             "Updates Disabled",
             Some(match reason {
                 DisablementReason::NotBuilt => ("Updates are not available for this build.", Some("info")),
+                DisablementReason::RestartRequired => ("Restart RSCode to use the installed update.", Some("info")),
                 DisablementReason::ManuallyDisabled => ("Updates are manually disabled. Change the \"update.mode\" setting to enable.", Some("warning")),
                 DisablementReason::MissingConfiguration => ("Updates are disabled because no update URL is configured.", Some("info")),
             }),

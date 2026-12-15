@@ -155,6 +155,9 @@ impl Workbench {
             return Some(Readonly::Editor);
         }
         let editor = self.editors.active()?;
+        if editor.document().open_error == Some(crate::editor::OpenError::Loading) {
+            return Some(Readonly::Editor);
+        }
         // callStackWidget.ts `editorOptions`: `readOnly: true`.
         if self.call_stack_frame(editor).is_some() {
             return Some(Readonly::Editor);

@@ -70,3 +70,11 @@ fn auto_guess_encoding_gb() {
         assert_eq!(guessed(bytes, candidates).as_deref(), Some(expected), "{name}");
     }
 }
+
+#[test]
+fn sampling_stops_at_the_guess_limit() {
+    let mut reader = std::io::Cursor::new(vec![b'a'; GUESS_MAX_BYTES * 2]);
+    assert_eq!(sample(&mut reader).unwrap().len(), GUESS_MAX_BYTES);
+    assert_eq!(reader.position(), GUESS_MAX_BYTES as u64);
+    assert_eq!(sample(&b"abc"[..]).unwrap(), b"abc");
+}

@@ -57,9 +57,9 @@ pub struct Finished {
     pub got_data: bool,
 }
 
-/// Runs ripgrep in `cwd` and hands each stdout line (without the newline) to `on_line` until it returns false, which
+/// Runs ripgrep in `cwd` and hands each record (NUL-delimited paths or newline-delimited JSON) to `on_record` until it returns false, which
 /// kills ripgrep. With `count_symlink_loops` (a run with `--follow`), too many reported loops kill it too.
-pub fn run(rg: &Path, args: &[String], cwd: &Path, cancellation: &Cancellation, count_symlink_loops: bool, on_line: &mut dyn FnMut(&str) -> bool) -> std::io::Result<Finished> {
+pub fn run(rg: &Path, args: &[String], cwd: &Path, cancellation: &Cancellation, count_symlink_loops: bool, delimiter: u8, on_record: &mut dyn FnMut(&str) -> bool) -> std::io::Result<Finished> {
     let mut command = Command::new(rg);
     // The search results and queries here are `/`-separated, as on macOS and Linux.
     command.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -76,10 +76,10 @@ pub fn run(rg: &Path, args: &[String], cwd: &Path, cancellation: &Cancellation, 
         let mut reader = BufReader::new(stdout);
         let mut line = Vec::new();
         let mut got_data = false;
-        while !cancellation.is_cancelled() && reader.read_until(b'\n', &mut line)? > 0 {
+        while !cancellation.is_cancelled() && reader.read_until(delimiter, &mut line)? > 0 {
             got_data = true;
             let text = String::from_utf8_lossy(&line);
-            if !on_line(text.strip_suffix('\n').unwrap_or(&text)) {
+            if !on_record(text.strip_suffix(char::from(delimiter)).unwrap_or(&text)) {
                 break;
             }
             line.clear();
@@ -220,9 +220,9 @@ pub(crate) fn rg_with_symlink_loops(name: &str, followed: &[String], unfollowed:
     use std::os::unix::fs::PermissionsExt;
     let folder = std::env::temp_dir().join(format!("search-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let print = |lines: &[String]| lines.iter().map(|line| format!("printf '%s\\n' '{line}'\n")).collect::<String>();
+    let print = |lines: &[String]| lines.iter().map(|line| format!("printf '%s%b' '{line}' \"$sep\"\n")).collect::<String>();
     let script = format!(
-        "#!/bin/sh\ncase \" $* \" in\n*\" --follow \"*)\n{}i=0\nwhile [ $i -le {MAX_SYMLINK_LOOPS} ]; do echo 'rg: File system loop found: a/b points to an ancestor a' >&2; i=$((i+1)); done\nexec sleep 30;;\n*)\n{};;\nesac\n",
+        "#!/bin/sh\ncase \" $* \" in *\" --null \"*) sep='\\000';; *) sep='\\n';; esac\ncase \" $* \" in\n*\" --follow \"*)\n{}i=0\nwhile [ $i -le {MAX_SYMLINK_LOOPS} ]; do echo 'rg: File system loop found: a/b points to an ancestor a' >&2; i=$((i+1)); done\nexec sleep 30;;\n*)\n{};;\nesac\n",
         print(followed),
         print(unfollowed)
     );
@@ -240,7 +240,7 @@ mod tests {
     fn too_many_symlink_loops_kill_a_run_that_follows_them() {
         let folder = rg_with_symlink_loops("ripgrep-loops", &["a.txt".into()], &[]);
         let mut lines = Vec::new();
-        let finished = run(&folder.join("rg"), &["--follow".into()], &folder, &Cancellation::default(), true, &mut |line| {
+        let finished = run(&folder.join("rg"), &["--follow".into()], &folder, &Cancellation::default(), true, b'\n', &mut |line| {
             lines.push(line.to_string());
             true
         })

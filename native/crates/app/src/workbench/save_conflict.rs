@@ -105,7 +105,7 @@ impl Workbench {
         }
         let saved = self.save_model_with(scheme.clone(), path.clone(), SaveReason::Explicit, SaveOptions { force: true, ignore_modified_since: true, ..SaveOptions::default() }, cx);
         cx.spawn_in(window, async move |workbench, cx| {
-            let _ = saved.await;
+            if saved.await != Ok(true) { return; }
             let _ = workbench.update_in(cx, |workbench, window, cx| workbench.reopen_after_conflict(&scheme, path, conflict_editor, window, cx));
         })
         .detach();

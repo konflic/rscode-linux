@@ -39,6 +39,7 @@ fn run(workbench: &gpui::Entity<Workbench>, id: &str, args: Vec<serde_json::Valu
 
 fn open(workbench: &gpui::Entity<Workbench>, path: &Path, cx: &mut VisualTestContext) {
     workbench.update_in(cx, |workbench, window, cx| workbench.open_file(path.to_path_buf(), true, window, cx));
+    cx.run_until_parked();
 }
 
 fn type_text(workbench: &gpui::Entity<Workbench>, text: &str, cx: &mut VisualTestContext) {
@@ -209,6 +210,7 @@ fn clean_models_follow_their_file_and_deleted_files_orphan_them(cx: &mut TestApp
     std::fs::write(&file, "two\nlines").unwrap();
     let changed = |kind| vec![Change { path: file.clone(), kind }];
     workbench.update(cx, |workbench, cx| workbench.files_changed(changed(ChangeType::Updated), cx));
+    cx.run_until_parked();
     assert_eq!(active_text(&workbench, cx), ("two\nlines".to_string(), false));
 
     // textFileEditorModelManager.ts: never reload dirty models.
@@ -216,6 +218,7 @@ fn clean_models_follow_their_file_and_deleted_files_orphan_them(cx: &mut TestApp
     type_text(&workbench, "x", cx);
     std::fs::write(&file, "three").unwrap();
     workbench.update(cx, |workbench, cx| workbench.files_changed(changed(ChangeType::Updated), cx));
+    cx.run_until_parked();
     assert_eq!(active_text(&workbench, cx), ("xtwo\nlines".to_string(), true));
 
     std::fs::remove_file(&file).unwrap();
@@ -305,6 +308,7 @@ fn user_data_models_save_and_follow_their_file(cx: &mut TestAppContext) {
     let (dir, workbench, cx) = workbench_in("user-data", "{}", cx);
     let file = dir.join("User/settings.json");
     workbench.update_in(cx, |workbench, window, cx| workbench.open_disk_resource(files::user_data::SCHEME, file.clone(), true, window, cx));
+    cx.run_until_parked();
     let scheme = workbench.read_with(cx, |workbench, _| workbench.editors.active().unwrap().document().scheme.clone());
     assert_eq!(scheme, files::user_data::SCHEME);
     assert_eq!(active_text(&workbench, cx), ("{}".to_string(), false));
@@ -314,6 +318,92 @@ fn user_data_models_save_and_follow_their_file(cx: &mut TestAppContext) {
     std::thread::sleep(Duration::from_millis(20));
     std::fs::write(&file, "{ \"a\": 1 }").unwrap();
     workbench.update(cx, |workbench, cx| workbench.files_changed(vec![Change { path: file.clone(), kind: ChangeType::Updated }], cx));
+    cx.run_until_parked();
     assert_eq!(active_text(&workbench, cx), ("{ \"a\": 1 }".to_string(), false));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn queued_saves_write_in_order_and_keep_later_edits_dirty(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = workbench_in("queued-saves", "{}", cx);
+    let path = dir.join("a.txt");
+    std::fs::write(&path, "original").unwrap();
+    open(&workbench, &path, cx);
+    let (mut first, mut second) = workbench.update(cx, |workbench, cx| {
+        workbench.editors.active_mut().unwrap().type_text("A");
+        let first = workbench.save_editor(0, cx);
+        workbench.editors.active_mut().unwrap().type_text("B");
+        let second = workbench.save_editor(0, cx);
+        workbench.editors.active_mut().unwrap().type_text("C");
+        (first, second)
+    });
+    cx.run_until_parked();
+    assert_eq!(first.try_recv(), Ok(Some(true)));
+    assert_eq!(second.try_recv(), Ok(Some(true)));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "ABoriginal");
+    assert_eq!(active_text(&workbench, cx), ("ABCoriginal".into(), true));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn an_edit_during_a_watcher_read_wins(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = workbench_in("reload-race", "{}", cx);
+    let path = dir.join("a.txt");
+    std::fs::write(&path, "original").unwrap();
+    open(&workbench, &path, cx);
+    std::fs::write(&path, "new content").unwrap();
+    workbench.update(cx, |workbench, cx| {
+        workbench.files_changed(vec![Change { path, kind: ChangeType::Updated }], cx);
+        workbench.editors.active_mut().unwrap().type_text("local ");
+    });
+    cx.run_until_parked();
+    assert_eq!(active_text(&workbench, cx), ("local original".into(), true));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn slow_open_preserves_navigation_and_does_not_reactivate_an_old_tab(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = workbench_in("slow-open", "{}", cx);
+    let first = dir.join("a.txt");
+    let second = dir.join("b.txt");
+    std::fs::write(&first, "first").unwrap();
+    std::fs::write(&second, "one\ntwo").unwrap();
+    workbench.update_in(cx, |workbench, window, cx| {
+        cx.background_executor().set_block_on_ticks(0..=0);
+        workbench.open_file(first.clone(), true, window, cx);
+        workbench.open_file(second.clone(), true, window, cx);
+        let range = crate::anything_quick_access::TextRange { start_line_number: 2, start_column: 2, end_line_number: 2, end_column: 2 };
+        workbench.select_range(&second, range, cx);
+        assert_eq!(workbench.editors.active().unwrap().document().open_error, Some(crate::editor::OpenError::Loading));
+        assert!(workbench.active_editor_readonly().is_some());
+        assert_eq!(workbench.save_editor(1, cx).try_recv(), Ok(Some(false)));
+    });
+    cx.run_until_parked();
+    workbench.read_with(cx, |workbench, _| {
+        assert_eq!(workbench.editors.active().unwrap().selection().head, Position::new(1, 1));
+        assert_eq!(workbench.editors.active().unwrap().document().path, second);
+        assert_eq!(workbench.editors.model("file", &first).unwrap().document().lines, ["first"]);
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[gpui::test]
+fn failed_save_on_close_keeps_the_modified_tab(cx: &mut TestAppContext) {
+    let (dir, workbench, cx) = workbench_in("save-on-close", r#"{ "window.dialogStyle": "custom" }"#, cx);
+    let path = dir.join("a.txt");
+    std::fs::write(&path, "original").unwrap();
+    open(&workbench, &path, cx);
+    type_text(&workbench, "local ", cx);
+    std::thread::sleep(Duration::from_millis(20));
+    std::fs::write(&path, "external change").unwrap();
+    workbench.update_in(cx, |workbench, window, cx| {
+        workbench.skip_dialogs = false;
+        drop(workbench.close_editors(vec![0], window, cx));
+    });
+    cx.run_until_parked();
+    workbench.update(cx, |workbench, cx| workbench.close_custom_dialog(0, cx));
+    cx.run_until_parked();
+    assert_eq!(active_text(&workbench, cx), ("local original".into(), true));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "external change");
     std::fs::remove_dir_all(dir).unwrap();
 }

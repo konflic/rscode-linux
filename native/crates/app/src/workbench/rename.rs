@@ -385,7 +385,7 @@ impl Workbench {
         let position = args.get(1).cloned().unwrap_or_default();
         let position = position_at(lines, &position["lineNumber"], &position["column"]);
         let resolve = self.resolve_rename_location(editor, &self.rename_handles(editor), position);
-        let lines = lines.clone();
+        let lines = lines.snapshot();
         let (sender, receiver) = oneshot::channel();
         cx.background_spawn(async move {
             let result = match resolve.await {

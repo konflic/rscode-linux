@@ -49,6 +49,7 @@ pub enum DisablementReason {
     /// Not running from an app bundle (a build folder), as upstream out of sources.
     NotBuilt,
     ManuallyDisabled,
+    RestartRequired,
     /// No Debian version in product.json.
     MissingConfiguration,
 }
@@ -83,6 +84,7 @@ pub fn fetch_feed(url: &str) -> anyhow::Result<(u16, Vec<u8>)> {
 pub struct UpdateService {
     state: State,
     disabled: Option<bool>,
+    check_id: u64,
     version: Option<String>,
 }
 
@@ -100,6 +102,7 @@ pub fn service(cx: &mut App) -> Entity<UpdateService> {
     let entity = cx.new(|_| UpdateService {
         state: State::Uninitialized,
         disabled: None,
+        check_id: 0,
         version: crate::product::get("debVersion").as_str().map(str::to_owned),
     });
     cx.set_global(GlobalUpdateService(entity.clone()));
@@ -128,6 +131,11 @@ impl UpdateService {
         let disabled = mode == "none";
         if self.disabled == Some(disabled) { return; }
         self.disabled = Some(disabled);
+        // The approved APT transaction cannot be canceled by a settings change. Keep
+        // it exclusive and apply the latest preference once it completes.
+        if matches!(self.state, State::Downloading { .. } | State::Disabled(DisablementReason::RestartRequired)) {
+            return;
+        }
         let state = match &self.version {
             None => State::Disabled(DisablementReason::NotBuilt),
             Some(version) if version.is_empty() => State::Disabled(DisablementReason::MissingConfiguration),
@@ -140,11 +148,13 @@ impl UpdateService {
     pub fn check_for_updates(&mut self, cx: &mut Context<Self>) {
         let (State::Idle { .. }, Some(version)) = (&self.state, self.version.clone()) else { return };
         self.set_state(State::CheckingForUpdates { explicit: true }, cx);
+        self.check_id += 1;
+        let check_id = self.check_id;
         let check = cx.background_spawn(async move { deb::check(&version) });
         cx.spawn(async move |this, cx| {
             let result = check.await;
             let _ = this.update(cx, |this, cx| {
-                if !matches!(this.state, State::CheckingForUpdates { .. }) { return; }
+                if this.check_id != check_id || !matches!(this.state, State::CheckingForUpdates { .. }) { return; }
                 let state = match result {
                     Ok(Some(update)) => State::AvailableForDownload { update },
                     Ok(None) => State::Idle { error: None, not_available: true },
@@ -165,17 +175,24 @@ impl UpdateService {
         let install = cx.background_spawn(async move { deb::install(&offered).map(|()| offered) });
         cx.spawn(async move |this, cx| {
             let result = install.await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(update) => {
-                        this.version = Some(update.product_version.clone());
-                        this.set_state(State::Downloaded { update }, cx);
-                        this.set_state(State::Disabled(DisablementReason::ManuallyDisabled), cx);
-                    }
-                    Err(error) => this.set_state(State::Idle { error: Some(format!("{error:#}")), not_available: false }, cx),
-                }
-            });
+            let _ = this.update(cx, |this, cx| this.finish_install(result, cx));
         }).detach();
+    }
+
+    fn finish_install(&mut self, result: anyhow::Result<Update>, cx: &mut Context<Self>) {
+        match result {
+            Ok(update) => {
+                self.version = Some(update.product_version.clone());
+                self.set_state(State::Downloaded { update }, cx);
+                self.set_state(State::Disabled(DisablementReason::RestartRequired), cx);
+            }
+            Err(error) => {
+                self.set_state(State::Idle { error: Some(format!("{error:#}")), not_available: false }, cx);
+                if self.disabled == Some(true) {
+                    self.set_state(State::Disabled(DisablementReason::ManuallyDisabled), cx);
+                }
+            }
+        }
     }
 
     pub fn begin_restart(&mut self, cx: &mut Context<Self>) -> bool {

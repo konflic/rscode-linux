@@ -902,7 +902,7 @@ mod tests {
         TextDocument {
             scheme: "file".into(),
             path: PathBuf::from(path),
-            lines: vec!["héllo".into(), String::new()],
+            lines: vec!["héllo".into(), String::new()].into(),
             eol: "\n",
             encoding: "utf8".into(),
             language_id: language_id.into(),
@@ -911,6 +911,7 @@ mod tests {
             folding_markers: None,
             word_pattern: None,
             block_comment: None,
+            initial_guides: None,
             too_large_for_tokenization: false,
             open_error: None,
             tokens: Default::default(),
