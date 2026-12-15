@@ -148,6 +148,12 @@ impl Drop for Offscreen {
 impl Offscreen {
     fn new(web: webkit2gtk::WebView) -> Rc<Self> {
         let window = gtk::OffscreenWindow::new();
+        // An alpha visual and no theme background let the editor show through the transparent page, as through
+        // upstream's transparent iframe; without them GTK paints Adwaita's light gray behind the page.
+        if let Some(visual) = WidgetExt::screen(&window).and_then(|screen| screen.rgba_visual()) {
+            window.set_visual(Some(&visual));
+        }
+        window.set_app_paintable(true);
         window.add(&web);
         let view = Rc::new(Offscreen { web, window, state: RefCell::new(OffscreenState { zoom: 1., ..Default::default() }) });
         let weak = Rc::downgrade(&view);
