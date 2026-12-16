@@ -29,6 +29,8 @@ pub(super) mod cursor_blink;
 pub(super) mod quick_diff;
 pub(super) mod quick_diff_widget;
 pub(super) mod sticky_scroll_view;
+#[cfg(test)]
+mod fit_tabs;
 pub(super) mod tab_scroll;
 pub(super) mod tab_wrap;
 pub(super) mod text_decorations;
@@ -139,7 +141,8 @@ impl Workbench {
                 None if self.playground_active() => part,
                 None if editor.document().scheme == super::modal_editor_group::PREFERENCES_EDITOR_SCHEME => part.children(preferences),
                 None if matches!(editor.document().scheme.as_str(), super::extension_editor::EXTENSION_EDITOR_SCHEME | super::welcome_page::WALKTHROUGH_SCHEME | super::disassembly_view::DISASSEMBLY_SCHEME) => part,
-                None if self.shows_webview(editor) => part.child(self.webview_editor_body(editor)),
+                // A restored webview whose extension is unavailable shows its error (webview_panels.rs).
+                None if self.shows_webview(editor) && editor.document().open_error.is_none() => part.child(self.webview_editor_body(editor)),
                 None if self.editors.active_tab().is_some_and(|tab| tab.document().scheme == crate::notebook::NOTEBOOK_EDITOR_SCHEME) => part.child(self.notebook_editor_body(window, cx)),
                 None if self.editors.active_multi_diff().is_some() => part,
                 None if editor.document().scheme == TERMINAL_EDITOR_SCHEME => part.child(self.terminal_editor_body(editor, window, cx)),
@@ -190,7 +193,10 @@ impl Workbench {
     fn tab_strip(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         // multieditortabscontrol.css: .editor-actions is cursor default, its action items pointer (actionbar.css).
         // Centered above the strip's bottom border, as the tabs are.
-        let actions = self.editor_title_toolbar(window, cx).map(|actions| actions.cursor_default().h(px(TAB_STRIP_HEIGHT - 1.)).px(px(4.)).gap(px(4.)));
+        let actions = self.editor_title_toolbar(window, cx).map(|actions| actions.debug_selector(|| "editor-tab-toolbar".into()).cursor_default().h(px(TAB_STRIP_HEIGHT - 1.)).px(px(4.)).gap(px(4.)));
+        if self.wraps_tabs() && actions.is_none() {
+            self.tab_wrap(self.editors.id).toolbar_width.set(0.);
+        }
         if let Some(wrap) = self.tab_wrap_rows() {
             return self.wrapped_tab_strip(wrap, actions, window, cx);
         }
@@ -216,7 +222,7 @@ impl Workbench {
             .map(|lower| match connected {
                 true => lower.bg(self.tab_strip_background()),
                 // tabs.css: the pills' strip is editorGroupHeader.tabsBackground over the editor's, 2px in from the start.
-                false => lower.bg(self.pill_tab_strip_background()).pl(px(2.)),
+                false => lower.bg(self.pill_tab_strip_background()).when(!self.legacy_tab_sizing(), |bar| bar.pl(px(2.))),
             })
             .when(!two_bars, |lower| self.clip_to_part_corners(lower))
             .children(bottom_line)
@@ -242,9 +248,12 @@ impl Workbench {
     /// editorGroupView.ts `titleHeight.offset`: the height of the title's tabs, without the breadcrumbs under them.
     fn editor_title_offset(&self, show_tabs: &str) -> f32 {
         match show_tabs {
-            "multiple" if self.two_tab_bars() && self.connected_editor_tabs() => TAB_STRIP_HEIGHT + UPPER_TAB_BAR_HEIGHT,
-            "multiple" if self.two_tab_bars() => 2. * TAB_STRIP_HEIGHT,
-            "multiple" => self.tab_wrap_rows().map_or(TAB_STRIP_HEIGHT, |(rows, _)| self.wrapped_strip_height(rows.len())),
+            "multiple" => match self.wrapped_title_height(self.editors.id) {
+                Some(height) => height,
+                None if self.two_tab_bars() && self.connected_editor_tabs() => TAB_STRIP_HEIGHT + UPPER_TAB_BAR_HEIGHT,
+                None if self.two_tab_bars() => 2. * TAB_STRIP_HEIGHT,
+                None => TAB_STRIP_HEIGHT,
+            },
             "single" => SINGLE_TAB_TITLE_HEIGHT,
             _ => 0.,
         }
@@ -512,7 +521,13 @@ impl Workbench {
     /// modernUI.contribution.ts `useConnectedEditorTabs`: `workbench.experimental.modernUIEditorTabStyle` is `connected`,
     /// else the tabs are tabs.css pills.
     pub(super) fn connected_editor_tabs(&self) -> bool {
-        self.setting("workbench.experimental.modernUIEditorTabStyle") == json!("connected")
+        self.setting("workbench.experimental.modernUIEditorTabStyle") == "connected" && !self.legacy_tab_sizing()
+    }
+
+    /// multieditortabscontrol.css supplies the Legacy sizing rules. Modern tabs.css overrides
+    /// the Fit minimum and flex growth for both pills and connected tabs.
+    fn legacy_tab_sizing(&self) -> bool {
+        self.setting("workbench.experimental.modernUI") == false
     }
 
     /// multiRowEditorTabsControl.ts `two-tab-bars`: `workbench.editor.pinnedTabsOnSeparateRow` with both sticky and
@@ -643,9 +658,8 @@ impl Workbench {
         model.is_dirty() && !self.editor_is_saving(model)
     }
 
-    /// A tab sized to its label (tab.sizing fit): 8px before the label, 30.5px after it for the close action; `cut`
-    /// to a width, the label ends in an ellipsis as a sticky shrink tab's does.
-    fn tab(&self, index: usize, active: bool, row: TabRow, cut: Option<f32>, window: &Window, cx: &mut Context<Self>) -> Div {
+    /// A Fit tab keeps its intrinsic label and action padding until it reaches its maximum width.
+    fn tab(&self, index: usize, active: bool, row: TabRow, sizing: tab_scroll::TabWidth, window: &Window, cx: &mut Context<Self>) -> Div {
         let editor = &self.editors.editors[index];
         let upper = matches!(row, TabRow::Upper { .. });
         let wrapped = matches!(row, TabRow::Upper { wrapped: true, .. } | TabRow::Main { wrapped: true, .. });
@@ -666,8 +680,8 @@ impl Workbench {
             (None, false) => 3.5,
         };
         // Compact sticky tabs show only the icon and no actions, shrink ones cut the label.
-        let sticky_sizing = self.sticky_tab_width(index).or(cut);
-        let compact = sticky_sizing == Some(28.);
+        let sticky_sizing = self.sticky_tab_width(index);
+        let compact = matches!(sticky_sizing, Some(28. | 38.));
         let readonly = self.readonly(&editor.document().scheme, &editor.document().path).is_some();
         // modernTabColorCustomizations.ts: the group's tab colors with the user's legacy `tab.*` customizations.
         let colors = self.theme.editor_tab_colors(!self.editor_groups.drawing_inactive, !pill);
@@ -716,7 +730,8 @@ impl Workbench {
                     let rest = div().min_w_0().overflow_hidden().text_ellipsis().child(rest.to_string());
                     label.min_w_0().overflow_hidden().child(div().min_w_0().overflow_hidden().flex().child(div().flex_none().child(first.to_string())).child(rest))
                 }
-                None => label.child(self.editor_name(editor)),
+                // Clip only the painted name. Keep the editor's full name for the tab and screen reader.
+                None => label.min_w_0().overflow_hidden().child(div().min_w_0().overflow_hidden().text_ellipsis().child(self.editor_name(editor))),
             })
             .children(self.untitled_description(editor).map(|description| {
                 // iconlabel.css `.label-description`: 0.9em at 0.7 opacity (0.95 in light themes), 0.5em after the name.
@@ -737,7 +752,7 @@ impl Workbench {
         // A sticky shrink tab's `.monaco-icon-label` holds the name, lock and badge with 5px after them and clips them, so the
         // name gives way to the badge first (the reference shows "1, U" alone in an 80px tab).
         let (label, lock, badge) = match sticky_sizing {
-            Some(_) => (div().debug_selector(move || format!("tab-label-{index}")).flex().min_w_0().overflow_hidden().when(cut.is_none(), |label| label.pr(px(5.))).child(label).children(lock).children(badge), None, None),
+            Some(_) => (div().debug_selector(move || format!("tab-label-{index}")).flex().min_w_0().overflow_hidden().pr(px(5.)).child(label).children(lock).children(badge), None, None),
             None => (label, lock, badge),
         };
         // A dirty tab shows a filled circle where the close action goes, also when inactive, and the action itself
@@ -793,6 +808,8 @@ impl Workbench {
         let trailing = if pill || narrow { 28. } else { 30.5 };
         let tab = div()
             .id(("tab", index))
+            .debug_selector(move || format!("editor-tab-{index}"))
+            .when(window.is_a11y_active(), |tab| tab.role(gpui::Role::Tab).aria_label(self.editor_name(editor)).aria_selected(active))
             .relative()
             .h_full()
             .flex_none()
@@ -807,7 +824,11 @@ impl Workbench {
                 let divider = self.tab_divider().when_some(pill_top, |divider, top| divider.top(px(top + 4.)).mt_0());
                 tab.child(divider.debug_selector(move || format!("tab-divider-{index}")))
             })
-            .when_some(sticky_sizing, |tab, width| tab.w(px(width)))
+            .map(|tab| match sticky_sizing.map(tab_scroll::TabWidth::Exact).unwrap_or(sizing) {
+                tab_scroll::TabWidth::Exact(width) => tab.w(px(width)),
+                tab_scroll::TabWidth::Fit { min, max } => tab.min_w(px(min)).max_w(px(max)),
+                tab_scroll::TabWidth::Shrink => tab.max_w_full(),
+            })
             .map(|tab| match (file_icon, compact) {
                 (Some(icon), true) => tab.pl(px(5.)).child(icon.mt(px(content_top))),
                 (None, true) => tab.px(px(4.)).child(label.flex_1().justify_center()),
@@ -856,8 +877,12 @@ impl Workbench {
                 };
                 tab.child(div().absolute().top(px(close_top)).right(px(close_right)).when(!(active || dirty || sticky || close_focused), |close| close.opacity(0.).group_hover(tab_group.clone(), |close| close.opacity(1.))).child(close))
             });
+        let slot = || match (sticky_sizing, sizing) {
+            (None, tab_scroll::TabWidth::Shrink) => div().h_full().flex_initial().min_w(px(80.)),
+            _ => div().h_full().flex_none(),
+        };
         if !active || pill {
-            return div().h_full().flex_none().child(tab);
+            return slot().child(tab);
         }
         // connectedEditorTabs.css: an active tab in the upper bar is not connected to the editor, only a 24px fill inset 2px.
         // multiEditorTabsControl.ts `--tab-border-bottom-color`: the theme's active border, the connected surface where it
@@ -874,7 +899,7 @@ impl Workbench {
                 .bg(editor_background)
                 .when_some(strokes.custom_active_border_top, |fill, color| fill.border_t_1().border_color(color))
                 .when_some(active_border, |fill, color| fill.child(div().absolute().bottom_0().left(px(4.)).right(px(4.)).h(px(1.)).bg(color)));
-            return div().h_full().flex_none().relative().child(fill).child(tab);
+            return slot().relative().child(fill).child(tab);
         }
         // The fill starts in the part's top border row; its caps and shoulders are cornerRadius-medium plus the stroke.
         // connectedEditorTabs.css `--modern-ui-connected-tab-active-background`, its hover variant while hovered.
@@ -890,7 +915,7 @@ impl Workbench {
         let square_corner = first && self.compact_density();
         // connectedTabClipping.ts: a fill scrolled almost out of the bar is not drawn.
         if clip.hidden {
-            return div().h_full().flex_none().child(tab);
+            return slot().child(tab);
         }
         // A fill cut by the bar ends in a cap at the bar's edge, drawn over the label: at the start without its border
         // beside sticky tabs (`.connected-tab-left-clipped::before`), at the end 7px inside the bar before its shoulder
@@ -907,9 +932,7 @@ impl Workbench {
         // (`.tab.last-in-row + .tab.active`).
         let fill_left = if part_corner { PART_CONTENT_RADIUS } else if first && wrapped { -2. } else { clip.left };
         let rounded_left = !square_corner && !part_corner && !(first && wrapped);
-        div()
-            .h_full()
-            .flex_none()
+        slot()
             .relative()
             .when(part_corner, |tab| tab.child(div().absolute().left_0().top_0().w(content_radius).h(px(TAB_STRIP_HEIGHT)).bg(surface).rounded_tl(content_radius)))
             // connectedEditorTabs.css `.tab-connected-edge`: a 1px border on every side but the bottom.
@@ -1414,7 +1437,7 @@ impl Workbench {
         let minimap_width = self.minimap.info.as_ref().map_or(0., |(info, _)| info.width as f32);
         let margin_shift = self.minimap.info.as_ref().map_or(0., |(info, _)| info.margin_shift() as f32);
         let shifted = || div().absolute().top_0().bottom_0().left(px(margin_shift)).right_0();
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         if self.scrollbars.in_transition(now) || self.fold_controls.in_transition(now) || self.minimap.in_transition(now) {
             window.request_animation_frame();
         }
@@ -1522,12 +1545,23 @@ impl Workbench {
                         let minimap_width = minimap.as_ref().map_or(0., |minimap| minimap.width as f32);
                         let viewport = Viewport { width: width - metrics.content_left() - minimap_width, height, char_width: metrics.char_width, line_height: metrics.line_height, sticky_scroll_lines, top_whitespace, stop_rendering_line_after, vertical_scrollbar_width, horizontal_scrollbar_height };
                         let minimap = minimap.map(|minimap| (minimap, pixel_ratio as f64));
-                        laid_out.update(cx, |workbench, cx| {
-                            workbench.group_laid_out(group, |workbench| match drawn {
-                                Some(id) => workbench.with_code_editor(id, |workbench| workbench.editor_laid_out(viewport, minimap, cx)),
-                                None => workbench.editor_laid_out(viewport, minimap, cx),
-                            })
+                        let changed = laid_out.update(cx, |workbench, _| {
+                            let mut changed = false;
+                            workbench.group_laid_out(group, |workbench| {
+                                changed = match drawn {
+                                    Some(id) => workbench.with_code_editor(id, |workbench| workbench.editor_laid_out(viewport, minimap)),
+                                    None => workbench.editor_laid_out(viewport, minimap),
+                                }
+                            });
+                            changed
                         });
+                        // The part view drawing the editor (or the editor window) draws it again, the other parts
+                        // keep their frame.
+                        if changed {
+                            super::part_view::redraw_after_frame(window, cx);
+                            let ping = laid_out.read(cx).root_ping.clone();
+                            cx.defer(move |cx| ping.update(cx, |_, cx| cx.notify()));
+                        }
                     },
                     move |bounds, _, window, cx| {
                         if !inactive {
@@ -1605,7 +1639,7 @@ impl Workbench {
                     .child(
                         div().id("margin").absolute().top_0().bottom_0().left_0().w(px(metrics.content_left())).on_hover(cx.listener(|workbench, hovered: &bool, _, cx| {
                             let animate = !workbench.is_motion_reduced();
-                            workbench.fold_controls.set_shown(*hovered, Instant::now(), animate);
+                            workbench.fold_controls.set_shown(*hovered, cx.background_executor().now(), animate);
                             cx.notify();
                         })),
                     )
@@ -1758,7 +1792,8 @@ impl Workbench {
 
     /// The text area got its size: the group's viewport follows it, which can clamp the scroll position and
     /// change the visible lines; the lines drawn widen the scrollable content (`ViewLines._ensureMaxLineWidth`).
-    pub(super) fn editor_laid_out(&mut self, viewport: Viewport, minimap: Option<(MinimapLayoutInfo, f64)>, cx: &mut Context<Self>) {
+    /// Returns whether the editor draws differently now, which only the view that drew it shows.
+    pub(super) fn editor_laid_out(&mut self, viewport: Viewport, minimap: Option<(MinimapLayoutInfo, f64)>) -> bool {
         let resized = self.editors.viewport != viewport;
         let font_changed = (self.editors.viewport.char_width, self.editors.viewport.line_height) != (viewport.char_width, viewport.line_height);
         let minimap_changed = self.minimap.info != minimap;
@@ -1794,9 +1829,7 @@ impl Workbench {
         if (resized || moved) && self.editors.drawn.is_none() {
             self.host.send_visible_ranges(&self.editors);
         }
-        if resized || moved || widened || minimap_changed || rewrapped {
-            cx.notify();
-        }
+        resized || moved || widened || minimap_changed || rewrapped
     }
 
     /// The wheel scrolls the editor in `StandardWheelEvent` units: 40 browser pixels or one line per notch. With
@@ -1815,6 +1848,7 @@ impl Workbench {
             if self.editor_zoom.wheel(y, physical_wheel, has_zoom_modifiers, Instant::now()) {
                 cx.stop_propagation();
                 if self.editor_zoom.level() != level {
+                    self.save_font_zoom(false, cx);
                     cx.notify();
                 }
                 return;
@@ -1852,7 +1886,7 @@ impl Workbench {
 
     /// `_reveal`: the scrollbars fade in, and fade out 500ms later unless the pointer is over the editor.
     fn reveal_scrollbars(&mut self, cx: &mut Context<Self>) {
-        self.scrollbars.set_shown(true, Instant::now());
+        self.scrollbars.set_shown(true, cx.background_executor().now());
         self.scrollbars.hide_timer = None;
         if !self.scrollbars.mouse_over && !self.scrollbars.edge_hover && self.scrollbars.drag.is_none() {
             self.scrollbars.hide_timer = Some(cx.spawn(async move |workbench, cx| {
@@ -1866,7 +1900,7 @@ impl Workbench {
     /// `_hide`: kept while the pointer is over the editor or drags a slider.
     fn hide_scrollbars(&mut self, cx: &mut Context<Self>) {
         if !self.scrollbars.mouse_over && !self.scrollbars.edge_hover && self.scrollbars.drag.is_none() {
-            self.scrollbars.set_shown(false, Instant::now());
+            self.scrollbars.set_shown(false, cx.background_executor().now());
             self.notify_editor_view(cx);
         }
     }
@@ -1919,7 +1953,7 @@ impl Workbench {
         let vertical = editor.vertical_scrollbar(viewport);
         let horizontal = editor.horizontal_scrollbar(viewport);
         let bars = [(Axis::Vertical, vertical), (Axis::Horizontal, horizontal)];
-        let opacity = self.scrollbars.opacity(Instant::now());
+        let opacity = self.scrollbars.opacity(cx.background_executor().now());
         let shown = self.scrollbars.shown;
         let drag = self.scrollbars.drag;
         let faded = |key: &str| {
@@ -1967,6 +2001,8 @@ impl Workbench {
                 }
                 let hovered_slider = move |window: &Window| sliders.iter().any(|slider| slider.contains(&window.mouse_position()));
                 let painted_hover = hovered_slider(window);
+                // The view this paints in draws the slider's hover again, not the whole window.
+                let painted_in = window.current_view();
                 let workbench_moved = workbench.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase != DispatchPhase::Bubble {
@@ -1976,7 +2012,7 @@ impl Workbench {
                         let along = if drag.axis == Axis::Vertical { event.position.y } else { event.position.x };
                         workbench_moved.update(cx, |workbench, cx| workbench.drag_slider(drag, f32::from(along), cx));
                     } else if hovered_slider(window) != painted_hover {
-                        window.refresh();
+                        cx.notify(painted_in);
                     }
                 });
                 let workbench_released = workbench.clone();
@@ -2137,7 +2173,7 @@ impl Workbench {
         // simpleEditorOptions.ts: an interactive input's is none.
         let line_highlight = editor.document().scheme != crate::output::OUTPUT_SCHEME && (!in_cell || focused) && !self.is_interactive_input(editor) && !is_comment_input(editor);
         let char_width = metrics.char_width;
-        let fold_controls = self.fold_controls.opacity(Instant::now());
+        let fold_controls = self.fold_controls.opacity(cx.background_executor().now());
         let settings_file = self.edits_settings_file(editor);
         let edit_setting_line = settings_file.then(|| self.edit_setting_line(editor)).flatten();
         let fold_control_color = self.color("editorGutter.foldingControlForeground");
@@ -2408,6 +2444,8 @@ impl Workbench {
                 let highlights = gpui::combine_highlights(highlights, self.linked_editing_styles(editor, index, tab_size));
                 let highlights = text_decorations::overlay_text_decoration_styles(highlights.collect(), &self.text_decoration_styles(editor, &decorations, index, tab_size));
                 let runs = gpui::combine_highlights(highlights, find_colors);
+                let runs = gpui::combine_highlights(runs, self.search_editor_text_styles(editor, index, tab_size));
+                let runs = gpui::combine_highlights(runs, self.code_action_text_styles(editor, index, tab_size));
                 let runs = gpui::combine_highlights(runs, self.marker_text_styles(editor, index, tab_size));
                 let runs = gpui::combine_highlights(runs, self.definition_link_styles(editor, index, tab_size));
                 let mut show_more = None;
@@ -2688,7 +2726,7 @@ impl Workbench {
         let before = (editor.selections.clone(), editor.folding.hidden().to_vec());
         if editor.click_fold_control(line, icon, modifiers.alt, middle || modifiers.shift) {
             let moved = editor.selections != before.0;
-            self.cursor_position_changed(Cursor { moved, source: "mouse", reveal: Reveal::CenterIfOutside(Position::new(line, 0)) }, cx);
+            self.editor_cursor_changed(Cursor { moved, source: "mouse", reveal: Reveal::CenterIfOutside(Position::new(line, 0)) }, cx);
             self.folds_changed(&before.1);
         }
     }
@@ -2764,9 +2802,13 @@ impl Workbench {
     /// longLinesHelper.ts: a press on the text at or past the cut renders every line whole from then on.
     fn show_long_line(&mut self, line: usize, visible: f32, char_width: f32, cx: &mut Context<Self>) {
         let editor = self.editors.active().expect("text is clickable only with an editor open");
-        let text = &editor.document().lines[line];
+        // The row that took this press keeps the line it was drawn with, so a press arriving before the frame after an
+        // edit that shortened the model names a line that is gone. longLinesHelper.ts reads the line off the live view
+        // model, which has no such line, so there is no cut to undo.
+        let document = editor.document();
+        let Some(text) = document.lines.get(line) else { return };
         let Some((limit, _, label)) = line_overflow(text, self.stop_rendering_line_after) else { return };
-        let tab_size = editor.document().indentation.tab_size;
+        let tab_size = document.indentation.tab_size;
         // The "Show more" span is text too; a press right of it is empty content.
         let span_end = column_x(text, limit, tab_size) + show_more_width(&label, char_width) / char_width;
         if column_at_visible(text, visible, tab_size) + 1 >= limit && visible < span_end {
@@ -2897,7 +2939,7 @@ impl Workbench {
                 }
             };
             let moved = editor.selections != before;
-            self.cursor_position_changed(Cursor { moved, source: "mouse", reveal: if reveal { shown } else { Reveal::Nothing } }, cx);
+            self.editor_cursor_changed(Cursor { moved, source: "mouse", reveal: if reveal { shown } else { Reveal::Nothing } }, cx);
             return;
         }
         match click_count {
@@ -2911,7 +2953,7 @@ impl Workbench {
             _ if select && (column_selection || modifiers.alt) => {
                 let shown = editor.column_select_to_pointer(line, mouse_column(visible), true);
                 let moved = editor.selections != before;
-                self.cursor_position_changed(Cursor { moved, source: "mouse", reveal: if reveal { shown } else { Reveal::Nothing } }, cx);
+                self.editor_cursor_changed(Cursor { moved, source: "mouse", reveal: if reveal { shown } else { Reveal::Nothing } }, cx);
                 return;
             }
             _ if select => editor.move_to_select(position),
@@ -2920,7 +2962,7 @@ impl Workbench {
         let moved = editor.selections != before;
         // `NavigationCommandRevealType.None` leaves the scroll.
         let reveal = if reveal { Reveal::All } else { Reveal::Nothing };
-        self.cursor_position_changed(Cursor { moved, source: "mouse", reveal }, cx);
+        self.editor_cursor_changed(Cursor { moved, source: "mouse", reveal }, cx);
     }
 
     /// The middle button selects a column (`editor.scrollOnMiddleClick` off): from the pointer, or with
@@ -2930,7 +2972,7 @@ impl Workbench {
         let before = editor.selections.clone();
         let reveal = editor.column_select_to_pointer(line, mouse_column(visible), extend);
         let moved = editor.selections != before;
-        self.cursor_position_changed(Cursor { moved, source: "mouse", reveal }, cx);
+        self.editor_cursor_changed(Cursor { moved, source: "mouse", reveal }, cx);
     }
 
     /// Runs an editor command; false when its precondition does not hold.
@@ -2943,7 +2985,7 @@ impl Workbench {
             return false;
         };
         let moved = editor.selections != before;
-        self.cursor_position_changed(Cursor { moved, source, reveal }, cx);
+        self.editor_cursor_changed(Cursor { moved, source, reveal }, cx);
         self.folds_changed(&hidden_before);
         true
     }
@@ -3751,6 +3793,7 @@ fn schedule_background_tokenization(model: &crate::editor::SharedModel, cx: &mut
     let (jobs, scheduled) = {
         let model = model.borrow();
         let tokens = &model.document.tokens;
+        tokens.mark_drawn();
         (tokens.begin_tree_sitter_jobs(), tokens.begin_background_tokenization(&model.document.lines))
     };
     if jobs {
@@ -3766,6 +3809,12 @@ fn schedule_background_tokenization(model: &crate::editor::SharedModel, cx: &mut
             let Some(shared) = model.upgrade() else { return };
             let mut model = shared.borrow_mut();
             let document = &mut model.document;
+            if document.tokens.background_detached() {
+                // A shown model is drawn again and its run begins again; a hidden one waits until it is shown.
+                drop(model);
+                let _ = workbench.update(cx, |_, cx| cx.notify());
+                return;
+            }
             if !document.tokens.tokenize_in_background(&document.lines, Duration::from_millis(1)) {
                 break;
             }
@@ -3847,6 +3896,31 @@ mod tests {
         let settings = Arc::new(Mutex::new(settings));
         let (workbench, cx) = cx.add_window_view(|_, cx| Workbench::new(theme, app_root.clone(), None, Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx));
         (dir, workbench, cx)
+    }
+
+    /// longLinesHelper.ts reads the pressed line off the live view model. A row keeps the line it was drawn with, so a
+    /// press that arrives before the frame after an edit that shortened the model names a line that is gone, and
+    /// reading it would abort the app.
+    #[gpui::test]
+    fn a_press_on_a_cut_line_the_model_lost_renders_nothing_whole(cx: &mut TestAppContext) {
+        let (dir, workbench, cx) = workbench_in("long-line-stale", "{}", cx);
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "aaaaaaaaaa\nbb\n").unwrap();
+        workbench.update_in(cx, |workbench, window, cx| workbench.open_file(file.clone(), true, window, cx));
+        cx.run_until_parked();
+        // A press past the cut on a line the model still has renders every line whole from then on.
+        workbench.update_in(cx, |workbench, _, cx| {
+            workbench.stop_rendering_line_after = Some(4);
+            workbench.show_long_line(0, 5., 7.2, cx);
+        });
+        assert_eq!(workbench.read_with(cx, |workbench, _| workbench.stop_rendering_line_after), None, "the press at the cut of a live line clears the limit");
+        // The same press on a row whose line the model no longer has leaves the limit alone.
+        workbench.update_in(cx, |workbench, _, cx| {
+            workbench.stop_rendering_line_after = Some(4);
+            workbench.show_long_line(9, 5., 7.2, cx);
+        });
+        assert_eq!(workbench.read_with(cx, |workbench, _| workbench.stop_rendering_line_after), Some(4), "a press on a line the model lost renders nothing whole");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Opens a file wrapped at column 20 with `editor.wrappingIndent` `indent`: its model id and the first view lines

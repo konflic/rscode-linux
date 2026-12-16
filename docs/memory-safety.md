@@ -15,6 +15,7 @@ Paths are relative to `native/crates`. Add a row and test the affected path when
 | `app/src/terminal/profiles.rs` | `getpwuid_r` | The buffer belongs to the caller, so the call is safe on any thread. |
 | `app/src/terminal/pty.rs` | `openpty`, termios, `ioctl`, `kill`, `pre_exec` | The fds are owned once. Kernel structs are valid when zeroed. Only async-signal-safe calls between fork and exec. |
 | `app/src/webview/linux.rs` | WebKitGTK and GTK through `ffi`, synthesized GDK events | GTK calls on the GTK thread. Boxed callback data is taken back once. |
+| `app/src/webview/linux/pump.rs` | GLib's poll fds (`g_main_context_prepare`/`query`), an eventfd and `poll(2)` on the pump's doorbell thread | GLib's prepare and query with the default context acquired. The doorbell's thread only polls descriptor numbers and never closes them; a descriptor closed meanwhile reads as ready (`POLLNVAL`), which rings once. |
 | `app/src/workbench/dialogs.rs` | libc `uname` | A zeroed struct that the call fills with NUL-terminated strings. |
 | `app/src/workbench/process_explorer.rs` | libc `kill`, `sysconf` | The pid is a row of the process list. |
 | `app/src/workbench/terminal_quick_fix.rs` | libc `kill` | The pid is a field of digits from `lsof`, never 0 or negative (`capture_pid`). |

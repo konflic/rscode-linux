@@ -1,10 +1,14 @@
 # RSCode (pure linux edition) build decisions
 
+The Linux fork uses [RSCode 1.151.0.1](https://github.com/rokartur/rscode/releases/tag/v1.151.0.1) as the compatibility baseline for VS Code 1.151.0, runtime resources and selected native fixes. Keep the Wayland workbench, manual updater, English interface and single settings store when porting changes from upstream.
+
+The extension host passes `--no-env-file` to Bun so a workspace cannot configure the host through dotenv files. On Linux, `setpriv` requests a parent-death signal for the host. File watches ignore read-only events and avoid traversing directory symlinks. Terminal output is processed in bounded batches to keep keyboard input responsive.
+
 The Linux workbench uses GPUI’s Linux backend directly. The only graphical backend is Wayland. GPUI exposes the compositor’s active XKB keymap on the UI thread. The editor uses this map for layout detection and the desktop portal for global shortcuts. The smoke runner disables XWayland to catch fallback dependencies. The English UI uses built-in strings and default extension messages. The application preserves programming-language and text encoding support.
 
 The extension host in `native/crates/exthost/src/session.rs::init_data` uses temporary identifiers and a fixed first-session date. The registry in `native/crates/config/src/registry.rs::Registry::insert` sets privacy defaults for the editor and built-in extensions. Third-party extensions have their own storage and networking.
 
-Debian packaging follows VS Code’s Linux desktop and MIME integration and Tauri’s application layout under `/usr/lib`. The Linux update service follows [VS Code’s explicit check](https://github.com/microsoft/vscode/blob/1.150.0/src/vs/platform/update/electron-main/updateService.linux.ts) and [Tauri’s verification before installation](https://github.com/tauri-apps/plugins-workspace/blob/v2/plugins/updater/src/updater.rs). The fork uses the [GitHub release asset digest](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), Debian version ordering and desktop authorization for APT. No unattended check or install runs. The digest depends on GitHub and repository security.
+Debian packaging follows VS Code’s Linux desktop and MIME integration and Tauri’s application layout under `/usr/lib`. The Linux update service follows [VS Code’s explicit check](https://github.com/microsoft/vscode/blob/1.151.0/src/vs/platform/update/electron-main/updateService.linux.ts) and [Tauri’s verification before installation](https://github.com/tauri-apps/plugins-workspace/blob/v2/plugins/updater/src/updater.rs). The fork uses the [GitHub release asset digest](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), Debian version ordering and desktop authorization for APT. No unattended check or install runs. The digest depends on GitHub and repository security.
 
 File search uses NUL-delimited ripgrep paths on Linux. Fuzzy matching compares Unicode-normalized text, while glob matching and file operations use the original path. Text search keeps its newline-delimited JSON stream.
 
@@ -14,7 +18,7 @@ A confirmed Debian installation stays exclusive until APT returns, even if the u
 
 On Linux, Ctrl+Click opens links and Alt+Click adds cursors. Setting `editor.multiCursorModifier` to `ctrlCmd` swaps them. Editors honor language overrides and the terminal uses the global setting. GPUI’s platform modifier is Super. Shell shortcuts keep Ctrl+A and Ctrl+C, Alt sends an escape prefix, and Shift forces text selection in mouse-reporting terminals.
 
-The workbench zoom commands change terminal text when the terminal has focus and editor text otherwise. Each keeps its own zoom level relative to the configured font size. Zooming leaves the saved font settings unchanged.
+The workbench zoom commands change terminal text when the terminal has focus and editor text otherwise. Each keeps its own zoom level relative to the configured font size. The application stores both levels globally and restores them across restarts. A reset removes only the focused level. Zooming leaves user and project font settings unchanged.
 
 Linux defaults `workbench.modernUIFrostedGlass` to false for solid menus, the Command Palette and other pop-ups. Users can turn the effect back on in Settings.
 

@@ -3,7 +3,6 @@
 //! `renderInputBox` with `InlineEditInputBox`, and the undo and redo of the file edits they apply
 //! (explorerService.ts `applyBulkEdit`, files.contribution.ts `UndoCommand.addImplementation(110, 'explorer')`).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -56,6 +55,13 @@ pub struct ExplorerState {
     pub reveal_after_layout: bool,
     pub find: ExplorerFind,
     pub type_navigation: super::type_navigation::TypeNavigation,
+    /// `explorerResourceAvailableEditorIds` of the focused item, by its path. explorerView.ts `setContextKeys` resolves
+    /// them when the focus moves and before the context menu shows, not on every read of the keys: a frame takes the
+    /// key context about ten times, and asking the editor resolver each time was a tenth of the main thread.
+    available_editor_ids: std::cell::RefCell<Option<(PathBuf, String)>>,
+    /// How many times `explorer_context` asked the editor resolver for the focused item's editors.
+    #[cfg(test)]
+    pub(super) editor_ids_lookups: std::cell::Cell<usize>,
 }
 
 pub struct ExplorerEdit {
@@ -78,7 +84,7 @@ pub struct RootDrop {
 
 impl ExplorerState {
     pub fn new(cx: &mut gpui::App) -> Self {
-        ExplorerState { focus: cx.focus_handle().tab_stop(true), input: InputView::default(), input_focus: cx.focus_handle(), edit: None, drop_target: None, root_drop: None, expand_timer: None, scroll: ScrollHandle::new(), reveal_after_layout: false, find: ExplorerFind::new(cx), type_navigation: Default::default() }
+        ExplorerState { focus: cx.focus_handle().tab_stop(true), input: InputView::default(), input_focus: cx.focus_handle(), edit: None, drop_target: None, root_drop: None, expand_timer: None, scroll: ScrollHandle::new(), reveal_after_layout: false, find: ExplorerFind::new(cx), type_navigation: Default::default(), available_editor_ids: Default::default(), #[cfg(test)] editor_ids_lookups: Default::default() }
     }
 }
 
@@ -165,7 +171,7 @@ impl Workbench {
                 return Outcome::done();
             }
             if let Some(tree) = &workbench.folder {
-                tree.forget_provider_children();
+                tree.refresh();
             }
             workbench.side_bar_view = SideBarView::Explorer;
             cx.notify();
@@ -338,7 +344,7 @@ impl Workbench {
     }
 
     /// The Explorer's context keys (explorerView.ts `setContextKeys`, `onFocusChanged`, `itemsCopied`).
-    pub(super) fn explorer_context(&self, window: &Window, context: &mut HashMap<String, Value>) {
+    pub(super) fn explorer_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         let Some(tree) = self.folder.as_ref() else { return };
         // The find widget is inside the tree's element, so the tree keeps the list's focus keys.
         let input_focused = self.explorer.input_focus.is_focused(window) || self.explorer.find.focus.is_focused(window);
@@ -346,7 +352,7 @@ impl Workbench {
         context.insert("foldersViewVisible".into(), json!(true));
         // The electron-browser externalTerminal contribution registers `terminal.explorerKind`, default `integrated`;
         // core-settings.json holds the browser registry, without it.
-        context.entry("config.terminal.explorerKind".into()).or_insert(json!("integrated"));
+        context.insert_if_absent("config.terminal.explorerKind".into(), json!("integrated"));
         context.insert("filesExplorerFocus".into(), json!(focused));
         context.insert("explorerViewletFocus".into(), json!(focused));
         // The Explorer is the only view of the side bar.
@@ -360,15 +366,15 @@ impl Workbench {
         context.insert("listSupportsMultiselect".into(), json!(true));
         context.insert("listHasSelectionOrFocus".into(), json!(tree.focused.is_some() || !tree.selected.is_empty()));
         context.insert("listDoubleSelection".into(), json!(tree.selected.len() == 2));
-        // Every `key_context` reads these keys, a few per frame: only the rows on the way to the focused one are listed.
-        let rows = tree.focused.as_ref().map(|focused| tree.rows_to(focused)).unwrap_or_default();
-        let focused_index = tree.focused.as_ref().and_then(|focused| rows.iter().position(|row| row.path == *focused));
-        if let Some(index) = focused_index {
-            let row = &rows[index];
+        // listService.ts `updateCollapseContextKeys`: from the rows the tree last listed, as this runs several times a
+        // frame and must not read the disk (rscode#359).
+        let focused_row = tree.focused_row();
+        if let Some(focused_row) = &focused_row {
+            let row = &focused_row.row;
             let collapsible = row.is_dir || row.has_nests;
             context.insert("treeElementCanCollapse".into(), json!(collapsible && row.expanded));
             context.insert("treeElementCanExpand".into(), json!(collapsible && !row.expanded));
-            context.insert("treeElementHasChild".into(), json!(rows.get(index + 1).is_some_and(|child| child.depth > row.depth)));
+            context.insert("treeElementHasChild".into(), json!(focused_row.has_child));
             context.insert("treeElementHasParent".into(), json!(row.depth > 1));
         }
         // Without a focused row the keys describe the last workspace folder, a root.
@@ -376,12 +382,20 @@ impl Workbench {
         let Some(stat) = tree.focused.clone().or_else(|| tree.workspace.folders.last().map(|folder| folder.fs_path().to_path_buf())) else { return };
         let is_root = tree.focused.is_none() || tree.is_root(&stat);
         context.insert("explorerResourceIsRoot".into(), json!(is_root));
-        context.insert("explorerResourceIsFolder".into(), json!(is_root || tree.is_folder(&stat)));
+        let is_folder = || focused_row.as_ref().map_or_else(|| tree.is_folder(&stat), |focused| focused.row.is_dir);
+        context.insert("explorerResourceIsFolder".into(), json!(is_root || is_folder()));
         // explorerView.ts `setContextKeys`: the ids of the editors that can open the focused resource.
         // As `file`: Open With of a focused item opens its `file` side (`resource_for_command`), so the ids match its picker.
         if let Some(focused) = &tree.focused {
-            let ids: Vec<String> = self.resource_editors("file", focused, false).into_iter().map(|(id, ..)| id).collect();
-            context.insert("explorerResourceAvailableEditorIds".into(), json!(ids.join(",")));
+            let cached = self.explorer.available_editor_ids.borrow().as_ref().filter(|(path, _)| path == focused).map(|(_, ids)| ids.clone());
+            let ids = cached.unwrap_or_else(|| {
+                #[cfg(test)]
+                self.explorer.editor_ids_lookups.set(self.explorer.editor_ids_lookups.get() + 1);
+                let ids = self.resource_editors("file", focused, false).into_iter().map(|(id, ..)| id).collect::<Vec<_>>().join(",");
+                *self.explorer.available_editor_ids.borrow_mut() = Some((focused.clone(), ids.clone()));
+                ids
+            });
+            context.insert("explorerResourceAvailableEditorIds".into(), json!(ids));
         }
         // `stat.isReadonly` of the item's resource: an item of another scheme is not looked up on the disk at its path.
         context.insert("explorerResourceReadonly".into(), json!(self.readonly(&tree.resource(&stat).scheme, &stat).is_some()));
@@ -391,7 +405,7 @@ impl Workbench {
         context.insert("explorerResourceMoveableToTrash".into(), json!(tree.focused.is_some() && tree.is_local(&stat) && self.setting("files.enableTrash") == json!(true)));
         context.insert("explorerResourceCut".into(), json!(tree.cut && !tree.clipboard.is_empty()));
         context.insert("fileCopied".into(), json!(tree.file_copied));
-        let navigation = focused_index.and_then(|index| tree.navigation(&rows[index]));
+        let navigation = focused_row.as_ref().and_then(|focused| tree.navigation(&focused.row));
         context.insert("explorerViewletCompressedFocus".into(), json!(navigation.is_some()));
         self.explorer_find_context(context);
         if let Some(navigation) = navigation {
@@ -407,7 +421,7 @@ impl Workbench {
 
     /// explorerView.ts `resourceContext` (contextkeys.ts `ResourceContextKey`) of the focused row, in the view's scope:
     /// while the Explorer has focus it replaces the editor's resource keys, and no focused row clears them.
-    fn explorer_resource_context(&self, stat: Option<&Path>, context: &mut HashMap<String, Value>) {
+    fn explorer_resource_context(&self, stat: Option<&Path>, context: &mut crate::contextkey::KeyContext) {
         let keys = ["resource", "resourceScheme", "resourceFilename", "resourceDirname", "resourcePath", "resourceLangId", "resourceExtname", "resourceSet", "isFileSystemResource"];
         for key in keys {
             context.remove(key);
@@ -451,6 +465,8 @@ impl Workbench {
         };
         window.focus(&self.explorer.focus.clone(), cx);
         let anchor = gpui::Bounds { origin: position, size: gpui::Size::default() };
+        // `setContextKeys` again: an editor registered since the focus moved is offered.
+        self.explorer.available_editor_ids.take();
         let context = self.key_context(window);
         self.show_context_menu(MenuId::ExplorerContext, &context, anchor, vec![arg, Value::Array(selection)], window, cx);
     }
@@ -459,7 +475,12 @@ impl Workbench {
     pub(super) fn update_setting(&mut self, key: &str, value: Value) {
         let mut settings = self.settings.lock().unwrap();
         match settings.update_value_derived(key, Some(&value)) {
-            Ok(change) if !change.is_empty() => self.host.send_configuration_change(&settings, &change),
+            Ok(change) if !change.is_empty() => {
+                self.host.send_configuration_change(&settings, &change);
+                if let Some(tree) = &self.folder {
+                    tree.invalidate_rows();
+                }
+            }
             Ok(_) => {}
             Err(error) => eprintln!("writing {key}: {error}"),
         }
@@ -577,6 +598,7 @@ impl Workbench {
         let tree = self.folder.as_mut().expect("checked above");
         tree.expand(&parent);
         tree.new_item = Some(NewItem { parent, is_dir });
+        tree.invalidate_rows();
         self.start_explorer_edit(None, InputBox::default(), window, cx);
         Outcome::done()
     }
@@ -733,7 +755,10 @@ impl Workbench {
     fn finish_explorer_edit(&mut self, success: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(parent) = self.explorer_edit_parent() else { return };
         let Some(edit) = self.explorer.edit.take() else { return };
-        let new_item = self.folder.as_mut().and_then(|tree| tree.new_item.take());
+        let new_item = self.folder.as_mut().and_then(|tree| {
+            tree.invalidate_rows();
+            tree.new_item.take()
+        });
         self.explorer.input.reset();
         window.focus(&self.explorer.focus.clone(), cx);
         cx.notify();
@@ -1553,7 +1578,7 @@ async fn apply_bulk_edit(workbench: &WeakEntity<Workbench>, cx: &mut AsyncWindow
         .update(cx, |workbench, cx| {
             workbench.follow_explorer_moves(&undo);
             if let Some(tree) = &workbench.folder {
-                tree.forget_provider_children();
+                tree.refresh();
             }
             let group = undo.group;
             let element = UndoElement::File(undo);
@@ -1713,7 +1738,7 @@ fn tree_exists(workbench: &WeakEntity<Workbench>, cx: &AsyncWindowContext, path:
 
 /// contextkeys.ts `AbstractResourceContextKey.set` of a resource of another scheme: its URI, `uriToPath` (the URI's
 /// path), `basename`/`extname` of the path, and `fileService.hasProvider`.
-fn non_file_resource_context(resource: &Resource, language: Option<&str>, has_provider: bool, context: &mut HashMap<String, Value>) {
+fn non_file_resource_context(resource: &Resource, language: Option<&str>, has_provider: bool, context: &mut crate::contextkey::KeyContext) {
     let uri = Uri { scheme: resource.scheme.clone(), authority: resource.authority.clone(), path: resource.path.clone(), query: resource.query.clone(), fragment: String::new() };
     let name = resource.basename();
     context.insert("resource".into(), json!(uri.to_string(false)));

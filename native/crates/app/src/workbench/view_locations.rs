@@ -2,6 +2,9 @@
 //! moved it to, with the containers generated for views moved to a new entry (`workbench.views.service.<location>.<uuid>`),
 //! and layoutActions.ts Move View, Move Focused View and Reset Focused View Location.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui::{ClickEvent, Context, Div, InteractiveElement, ParentElement, PromptLevel, Stateful, StatefulInteractiveElement, Styled, Window};
 use serde_json::{Value, json};
 
@@ -18,6 +21,9 @@ use crate::quick_input::{Entry, Item, Kind, QuickInput};
 
 #[cfg(test)]
 mod tests;
+
+/// The stored `views.customizations` text and what it parses to.
+pub(super) type CustomizationsCache = RefCell<Option<(Option<String>, Rc<Value>)>>;
 
 /// viewDescriptorService.ts `VIEWS_CUSTOMIZATIONS`, in profile storage.
 pub(super) const VIEWS_CUSTOMIZATIONS_KEY: &str = "views.customizations";
@@ -81,14 +87,25 @@ enum Destination {
 
 impl Workbench {
     /// `views.customizations` with its three maps, as `getStoredViewCustomizationsValue` parses it.
-    pub(super) fn view_customizations(&self) -> Value {
-        let stored: Option<Value> = self.profile_storage.lock().unwrap().get(VIEWS_CUSTOMIZATIONS_KEY).and_then(|stored| serde_json::from_str(stored).ok());
-        let mut customizations = stored.filter(Value::is_object).unwrap_or_else(|| json!({}));
+    // Parsed once per stored value: `key_context` asks for every movable view's container.
+    pub(super) fn view_customizations(&self) -> Rc<Value> {
+        let storage = self.profile_storage.lock().unwrap();
+        let stored = storage.get(VIEWS_CUSTOMIZATIONS_KEY);
+        let mut cache = self.view_customizations_cache.borrow_mut();
+        if let Some((text, customizations)) = cache.as_ref()
+            && text.as_deref() == stored
+        {
+            return customizations.clone();
+        }
+        let parsed: Option<Value> = stored.and_then(|stored| serde_json::from_str(stored).ok());
+        let mut customizations = parsed.filter(Value::is_object).unwrap_or_else(|| json!({}));
         for key in ["viewContainerLocations", "viewLocations", "viewContainerBadgeEnablementStates"] {
             if !customizations[key].is_object() {
                 customizations[key] = json!({});
             }
         }
+        let customizations = Rc::new(customizations);
+        *cache = Some((stored.map(str::to_owned), customizations.clone()));
         customizations
     }
 
@@ -263,7 +280,7 @@ impl Workbench {
         if from == container {
             return;
         }
-        let mut customizations = self.view_customizations();
+        let mut customizations = Rc::unwrap_or_clone(self.view_customizations());
         let locations = customizations["viewLocations"].as_object_mut().expect("normalized above");
         match container == view.default_container {
             true => drop(locations.remove(view.id)),
@@ -296,7 +313,7 @@ impl Workbench {
     /// `moveViewToLocation`: a new generated container in the part, the view moved into it.
     pub(super) fn move_view_to_location(&mut self, view: &str, part: Part, cx: &mut Context<Self>) -> &'static str {
         let id = static_id(&format!("{GENERATED_PREFIX}.{}.{}", location_name(part), crate::debug::generate_uuid()));
-        let mut customizations = self.view_customizations();
+        let mut customizations = Rc::unwrap_or_clone(self.view_customizations());
         customizations["viewContainerLocations"][id] = json!(location_code(part));
         self.save_view_customizations(&customizations);
         self.move_view_to_container(view, id, cx);

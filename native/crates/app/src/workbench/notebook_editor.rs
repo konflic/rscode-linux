@@ -436,14 +436,6 @@ impl Workbench {
                 }
                 window.blur(cx);
             }
-            "did-keydown" => {
-                // Deferred: the keystroke interceptors update the workbench, which this handler is updating.
-                if let Some(keystroke) = super::webview_panels::keystroke(data) {
-                    window.defer(cx, move |window, cx| {
-                        crate::webview::dispatch_page_keystroke(window, keystroke, cx);
-                    });
-                }
-            }
             "fatal-error" => eprintln!("[notebook webview] {}", data["message"].as_str().unwrap_or_default()),
             "onmessage" => {
                 let message: Value = data["message"].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
@@ -671,7 +663,7 @@ impl Workbench {
 
     /// notebookContextKeys.ts and notebookCellList.ts keys of the active notebook editor: focus in the list or a cell
     /// editor, the focused cell's type and edit mode, and where the cell editor's cursor sits.
-    pub(super) fn notebook_context(&self, cell_editor: &OpenEditor, editor_focused: bool, window: &Window, context: &mut HashMap<String, Value>) {
+    pub(super) fn notebook_context(&self, cell_editor: &OpenEditor, editor_focused: bool, window: &Window, context: &mut crate::contextkey::KeyContext) {
         let list_focused = self.notebook_views.list_focus.is_focused(window);
         // An interactive window or REPL editor: `isCompositeNotebook` inside it; its input editor is no cell editor.
         let composite = self.active_interactive();

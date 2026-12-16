@@ -823,6 +823,24 @@ mod tests {
         assert_eq!(fixture.settings.configuration.context_keys()[key], json!("written"));
     }
 
+    /// rscode#498: the workbench asks for the keys several times a frame, so the map is handed out shared, and a write
+    /// drops it with the merged models instead of handing out the keys of the layer before.
+    #[test]
+    fn context_keys_are_shared_until_a_layer_changes() {
+        let mut fixture = Fixture::new("context-keys-shared", false);
+        let key = "config.configurationEditing.service.testSetting";
+        let keys = fixture.settings.configuration.context_keys();
+        assert!(std::sync::Arc::ptr_eq(&keys, &fixture.settings.configuration.context_keys()), "the same map, not a copy of it");
+        fixture.write("configurationEditing.service.testSetting", Some(json!("written")), Target::User).unwrap();
+        let written = fixture.settings.configuration.context_keys();
+        assert!(!std::sync::Arc::ptr_eq(&keys, &written), "dropped by the write");
+        assert_eq!(written[key], json!("written"));
+        // The same keys as before the write, one value changed.
+        assert_eq!(written.len(), keys.len());
+        assert!(written.keys().all(|name| keys.contains_key(name)));
+        assert_eq!(written.iter().filter(|(name, value)| keys.get(*name) != Some(*value)).map(|(name, _)| name.as_str()).collect::<Vec<_>>(), [key]);
+    }
+
     #[test]
     fn user_settings_are_written_atomically_and_folder_settings_in_place() {
         use std::os::unix::fs::MetadataExt;

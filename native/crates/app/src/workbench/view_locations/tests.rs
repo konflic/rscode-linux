@@ -884,3 +884,14 @@ fn a_drop_past_the_items_goes_after_an_unpinned_last_item(cx: &mut TestAppContex
     cx.run_until_parked();
     assert_eq!(workbench.read_with(cx, |workbench, _| ids(workbench)).last(), Some(&EXPLORER_CONTAINER));
 }
+
+#[gpui::test]
+fn view_customizations_parse_once_until_the_stored_value_changes(cx: &mut TestAppContext) {
+    let profile = Arc::new(Mutex::new(Storage::in_memory()));
+    let (workbench, cx) = open(profile.clone(), cx);
+    let first = workbench.read_with(cx, |workbench, _| workbench.view_customizations());
+    assert!(workbench.read_with(cx, |workbench, _| std::rc::Rc::ptr_eq(&first, &workbench.view_customizations())), "an unchanged value is not parsed again");
+    profile.lock().unwrap().set(VIEWS_CUSTOMIZATIONS_KEY, json!({ "viewLocations": { OUTLINE_VIEW: SCM_CONTAINER } }).to_string());
+    let changed = workbench.read_with(cx, |workbench, _| workbench.view_customizations());
+    assert_eq!(changed["viewLocations"][OUTLINE_VIEW], SCM_CONTAINER);
+}

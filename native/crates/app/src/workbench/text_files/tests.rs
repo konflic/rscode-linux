@@ -32,6 +32,18 @@ fn workbench_in<'a>(name: &str, user_settings: &str, cx: &'a mut TestAppContext)
     (dir, workbench, cx)
 }
 
+/// Removes `dir`, which holds the workspace's folders, and tells the workbench what its file watcher would: each folder
+/// inside `dir` deleted (`coalesce` drops the deletes below a deleted folder). A test that cleans up while the window
+/// still draws leaves no explorer showing files the disk no longer has.
+pub(in crate::workbench) fn remove_workspace_from_disk(workbench: &gpui::Entity<Workbench>, dir: &Path, cx: &mut VisualTestContext) {
+    std::fs::remove_dir_all(dir).unwrap();
+    workbench.update(cx, |workbench, cx| {
+        let folders = workbench.workspace().map(|workspace| workspace.folders.iter().map(|folder| folder.fs_path().to_path_buf()).collect::<Vec<_>>()).unwrap_or_default();
+        let changes = folders.into_iter().filter(|folder| folder.starts_with(dir)).map(|path| Change { path, kind: ChangeType::Deleted }).collect();
+        workbench.files_changed(changes, cx);
+    });
+}
+
 fn run(workbench: &gpui::Entity<Workbench>, id: &str, args: Vec<serde_json::Value>, cx: &mut VisualTestContext) {
     workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command(id, args, window, cx)));
     cx.run_until_parked();
@@ -406,4 +418,20 @@ fn failed_save_on_close_keeps_the_modified_tab(cx: &mut TestAppContext) {
     assert_eq!(active_text(&workbench, cx), ("local original".into(), true));
     assert_eq!(std::fs::read_to_string(path).unwrap(), "external change");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// explorerService.ts `onDidChangeFiles`: the watcher reports a workspace folder deleted from outside as the folder
+/// alone (`coalesce` drops the deletes below it), and the explorer, which read the folder's children as it drew,
+/// draws again without them.
+#[gpui::test]
+fn a_workspace_folder_deleted_from_outside_draws_the_explorer_again(cx: &mut TestAppContext) {
+    let (workbench, cx, _receiver, dir) = crate::workbench::goto_symbol::tests::open(cx, "deleted-root", "text\n");
+    let notified = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _observer = {
+        let notified = notified.clone();
+        cx.update(|_, cx| cx.observe(&workbench, move |_, _| notified.set(notified.get() + 1)))
+    };
+    std::fs::remove_dir_all(&dir).unwrap();
+    workbench.update(cx, |workbench, cx| workbench.files_changed(vec![Change { path: dir.clone(), kind: ChangeType::Deleted }], cx));
+    assert!(notified.get() > 0, "the explorer still shows the folder's children");
 }

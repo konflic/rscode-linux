@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, CursorStyle, Div, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, CursorStyle, DispatchPhase, Div, ElementId, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Size,
+    StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, px,
 };
 use serde_json::{Value, json};
 
@@ -43,6 +43,8 @@ const AUXILIARY_BAR_LAST_SIZE_KEY: &str = "workbench.auxiliaryBar.lastNonMaximiz
 pub(super) struct PartGrid {
     /// Laid out on the first render, when the window size the default part sizes come from is known.
     pub(super) grid: Option<Grid>,
+    /// Read by the layout during a sash drag so repainting it keeps the unchanged parts cached.
+    drag_layout: Option<Entity<()>>,
     hovered: Option<Sash>,
     hover: Option<(Sash, Task<()>)>,
     /// `SASH_GRIPPERS_HIDDEN_ATTRIBUTE`: the grippers receded after `workbench.sash.autoHideGrippersDelay` without
@@ -148,7 +150,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn layout_context(&self, context: &mut HashMap<String, Value>) {
+    pub(super) fn layout_context(&self, context: &mut crate::contextkey::KeyContext) {
         let arrangement = self.arrangement();
         context.insert("sideBarVisible".into(), json!(self.is_part_visible(Part::SideBar)));
         context.insert("panelVisible".into(), json!(self.is_part_visible(Part::Panel)));
@@ -528,6 +530,14 @@ impl Workbench {
         }
     }
 
+    fn notify_part_layout(&self, cx: &mut Context<Self>) {
+        if let Some(layout) = &self.part_grid.drag_layout {
+            App::notify(cx, layout.entity_id());
+        } else {
+            cx.notify();
+        }
+    }
+
     /// The grid's middle row for a window of `viewport`: every part where the grid puts it, inside its card margins,
     /// and the sashes. A changed `workbench.sideBar.location` moves the parts (`onDidChangeConfiguration`).
     pub(super) fn middle_section(&mut self, viewport: Size<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -560,6 +570,11 @@ impl Workbench {
         let parts = grid.bounds();
         let sashes = grid.sashes();
         let dragging = grid.dragged_sash().is_some();
+        if dragging {
+            self.part_grid.drag_layout.get_or_insert_with(|| cx.new(|_| ())).read(cx);
+        } else {
+            self.part_grid.drag_layout = None;
+        }
         if self.is_part_visible(Part::SideBar) {
             let bottom_gap = if compact { 0. } else { super::layout::CARD_MARGIN };
             self.layout_view_panes(parts.iter().find(|(part, _)| *part == Part::SideBar).map_or(height, |(_, [_, _, _, h])| *h) - bottom_gap, cx);
@@ -605,7 +620,7 @@ impl Workbench {
                     return;
                 }
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase != gpui::DispatchPhase::Capture {
+                    if phase != DispatchPhase::Capture {
                         return;
                     }
                     workbench.update(cx, |workbench, cx| {
@@ -624,13 +639,13 @@ impl Workbench {
         let delay = self.setting("workbench.sash.autoHideGrippersDelay").as_f64().unwrap_or(2000.).max(0.);
         if self.part_grid.grippers_hidden {
             self.part_grid.grippers_hidden = false;
-            cx.notify();
+            self.notify_part_layout(cx);
         }
         self.part_grid.grippers_timer = Some(cx.spawn(async move |workbench, cx| {
             cx.background_executor().timer(Duration::from_millis(delay as u64)).await;
             let _ = workbench.update(cx, |workbench, cx| {
                 workbench.part_grid.grippers_hidden = true;
-                cx.notify();
+                workbench.notify_part_layout(cx);
             });
         }));
     }
@@ -686,7 +701,7 @@ impl Workbench {
                     if workbench.part_grid.hover.as_ref().is_some_and(|(pending, _)| *pending == sash) {
                         workbench.part_grid.hover = None;
                     }
-                    cx.notify();
+                    workbench.notify_part_layout(cx);
                     return;
                 }
                 workbench.part_grid.hovered = None;
@@ -695,10 +710,10 @@ impl Workbench {
                         cx.background_executor().timer(delay).await;
                         let _ = workbench.update(cx, |workbench, cx| {
                             workbench.part_grid.hovered = Some(sash);
-                            cx.notify();
+                            workbench.notify_part_layout(cx);
                         });
                     })));
-                cx.notify();
+                workbench.notify_part_layout(cx);
             }))
             .on_mouse_down(
                 MouseButton::Left,
@@ -720,17 +735,33 @@ impl Workbench {
             |_, _, _| (),
             move |_, _, window, _| {
                 let moved = workbench.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
                     moved.update(cx, |workbench, cx| {
                         let position = if vertical { event.position.x } else { event.position.y };
-                        workbench.part_grid.grid.as_mut().expect("a sash drags in the grid").drag_sash(f32::from(position), event.modifiers.alt);
-                        cx.notify();
+                        let grid = workbench.part_grid.grid.as_mut().expect("a sash drags in the grid");
+                        let visibility = |grid: &Grid| [Part::SideBar, Part::Editor, Part::Panel, Part::AuxiliaryBar].map(|part| grid.is_visible(part));
+                        let before = visibility(grid);
+                        if grid.drag_sash(f32::from(position), event.modifiers.alt) {
+                            if visibility(grid) == before {
+                                workbench.notify_part_layout(cx);
+                            } else {
+                                // Snapping a part also changes the title bar's layout controls.
+                                cx.notify();
+                            }
+                        }
                     });
                 });
                 let released = workbench.clone();
-                window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
                     released.update(cx, |workbench, cx| {
                         workbench.part_grid.grid.as_mut().expect("a sash drags in the grid").end_sash_drag();
+                        workbench.part_grid.drag_layout = None;
                         workbench.store_part_layout();
                         cx.notify();
                     });

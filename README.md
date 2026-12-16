@@ -4,7 +4,7 @@
 
 <h1 align="center">RSCode for Linux</h1>
 
-<p align="center">Latest version <strong>v1.150.0.1+privacy4</strong></p>
+<p align="center">Latest version <strong>v1.151.0.1+privacy5</strong></p>
 
 RSCode for Linux is a Wayland-only fork of [RSCode](https://github.com/rokartur/rscode) with an English interface, privacy-focused defaults and manual updates. The editor and workbench are built in Rust with GPUI. VS Code extensions run in a separate host powered by Bun.
 
@@ -17,7 +17,7 @@ RSCode for Linux is a Wayland-only fork of [RSCode](https://github.com/rokartur/
 - **Settings.** Replaced user profiles with one set of preferences and shortcuts in `~/.vscode/User/`. On first launch, RSCode copies missing preferences from `~/.rscode/User/` and leaves the originals in place.
 - **Projects.** Folder settings, tasks, launch configurations and extension recommendations use only `.vscode/`. Multi-root workspaces keep their own overrides. RSCode extensions stay separate in `~/.rscode/extensions/`.
 - **Testing.** Removed the Testing sidebar, results panel, gutter actions and coverage overlays. Tests can still run in the terminal or through **Tasks: Run Test Task**.
-- **Linux shortcuts.** `Ctrl+Click` opens links in the editor and terminal. `Ctrl++` or `Ctrl+=` zooms in, `Ctrl+-` zooms out and `Ctrl+Numpad0` resets zoom. The editor and terminal keep separate zoom levels.
+- **Linux shortcuts.** `Ctrl+Click` opens links in the editor and terminal. `Ctrl++` or `Ctrl+=` zooms in, `Ctrl+-` zooms out and `Ctrl+Numpad0` resets zoom. The editor and terminal remember their own zoom levels across restarts.
 - **Interface.** Added a new orange app icon, made menus opaque by default and fixed click-to-edit for font fields in Settings.
 - **File handling.** Moved file reads, saves and reloads off the UI thread. Closing a tab waits for a pending save and preserves any newer edits.
 - **Search and editing.** File search preserves distinct Unicode filenames and names containing line breaks. Search reuses compiled glob patterns, the encoding picker reads at most 64 KiB, and indentation guides handle consecutive blank lines in one pass.

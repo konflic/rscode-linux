@@ -59,15 +59,15 @@ jobs:
           tar xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/zig-${{ matrix.zig }}-linux-0.17.1" >> "$GITHUB_PATH"
       - run: port/tools/fetch-ghostty-zig-packages
-      - name: VS Code 1.150.0
+      - name: VS Code 1.151.0
         # @vscode/ripgrep's postinstall downloads from the GitHub API, which answers 403 to runners without a token.
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          git clone --branch 1.150.0 --depth 1 https://github.com/microsoft/vscode upstream
+          git clone --branch 1.151.0 --depth 1 https://github.com/microsoft/vscode upstream
           cd upstream
-          VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.16.0 install
-          npx -y pnpm@12.16.0 run compile
+          VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.26.0 install
+          npx -y pnpm@12.26.0 run compile
       - run: bun port/tools/build-exthost
       # The fat LTO link of `app` outgrows the runner's 16 GB and the runner is shut down (exit 143).
       - name: Swap

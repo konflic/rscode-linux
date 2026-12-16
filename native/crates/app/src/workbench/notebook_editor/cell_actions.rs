@@ -4,7 +4,6 @@
 //! notebookClipboard.ts, insertCellActions.ts, executeActions.ts, sectionActions.ts, layoutActions.ts).
 
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{BoxShadow, ClickEvent, Context, Div, MouseButton, Window, canvas, div, point, prelude::*, px, rgba};
@@ -26,7 +25,7 @@ fn is_inline(group: &str) -> bool {
 }
 
 /// The title and delete menus of the cell toolbar: interactiveEditor.ts and replEditor.ts use their own.
-fn cell_toolbar_menus(context: &HashMap<String, Value>) -> (MenuId, MenuId) {
+fn cell_toolbar_menus(context: &crate::contextkey::KeyContext) -> (MenuId, MenuId) {
     match context.get("notebookEditable") == Some(&json!(true)) {
         true => (MenuId::NotebookCellTitle, MenuId::NotebookCellDelete),
         false => (MenuId::InteractiveCellTitle, MenuId::InteractiveCellDelete),
@@ -65,7 +64,7 @@ pub(in crate::workbench) fn toggled_cell_toolbar_position(setting: &Value, view_
 
 impl Workbench {
     /// notebookEditorWidgetContextKeys.ts `_updateKernelContext` and `_updateForInstalledExtension`.
-    pub(in crate::workbench) fn notebook_kernel_context(&self, model: &NotebookModel, context: &mut HashMap<String, Value>) {
+    pub(in crate::workbench) fn notebook_kernel_context(&self, model: &NotebookModel, context: &mut crate::contextkey::KeyContext) {
         let (all, _) = self.host.notebooks.kernels.matching(&model.view_type, &model.uri_string());
         context.insert("notebookKernelCount".into(), json!(all.len()));
         context.insert("notebookKernelSourceCount".into(), json!(super::super::kernel_picker::kernel_source_actions(&self.menus, context).len()));
@@ -76,7 +75,7 @@ impl Workbench {
 
     /// The cell toolbar's scoped context keys (cellContextKeys.ts): the row's cell, not the focused one. The toolbar
     /// sits in the notebook editor, so its menus see the editor focused.
-    fn cell_toolbar_context(&self, model: &NotebookModel, row: &CellRow, window: &Window) -> HashMap<String, Value> {
+    fn cell_toolbar_context(&self, model: &NotebookModel, row: &CellRow, window: &Window) -> crate::contextkey::KeyContext {
         let mut context = self.key_context(window);
         let cell = &model.cells[row.index];
         let editable = !self.host.notebooks.interactives.iter().any(|interactive| interactive.notebook == model.uri_string());
@@ -278,7 +277,7 @@ impl Workbench {
     }
 
     /// The notebook toolbar's context: the editor focused, as the toolbar is in it.
-    fn notebook_toolbar_context(&self, window: &Window) -> HashMap<String, Value> {
+    fn notebook_toolbar_context(&self, window: &Window) -> crate::contextkey::KeyContext {
         let mut context = self.key_context(window);
         context.insert("notebookEditorFocused".into(), json!(true));
         context

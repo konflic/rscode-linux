@@ -239,13 +239,23 @@ impl Workbench {
                     cx.background_executor().timer(Duration::from_millis(800)).await;
                     let _ = workbench.update(cx, |workbench, cx| {
                         workbench.quick_inputs.busy_shown = true;
-                        cx.notify();
+                        workbench.redraw_quick_input(cx);
                     });
                 });
                 (id, show)
             });
         }
         cx.notify();
+    }
+
+    /// A change only the quick input draws, a hover or the busy bar: the Workbench draws its overlay again alone
+    /// (`redraw_root`), the part views keeping their frames, while no editor window, whose view follows the whole
+    /// Workbench and may show the quick input, is open.
+    fn redraw_quick_input(&self, cx: &mut Context<Self>) {
+        match self.auxiliary_windows.part_ids().next().is_some() {
+            true => cx.notify(),
+            false => self.redraw_root(cx),
+        }
     }
 
     /// The `blur` of the widget: it hides unless it ignores focus out.
@@ -269,7 +279,7 @@ impl Workbench {
     }
 
     /// The context keys of quickInputController.ts and quickInputService.ts.
-    pub(super) fn quick_input_context(&self, window: &Window, context: &mut std::collections::HashMap<String, Value>) {
+    pub(super) fn quick_input_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         let Some(input) = self.quick_inputs.current() else { return };
         context.insert("inQuickOpen".into(), true.into());
         // `contextKey` of the quick access provider: Quick Open's is `inFilesPicker`.
@@ -1006,7 +1016,7 @@ impl Workbench {
                     } else if inputs.hovered == Some(row_index) {
                         inputs.hovered = None;
                     }
-                    cx.notify();
+                    workbench.redraw_quick_input(cx);
                 }))
                 .on_click(cx.listener(move |workbench, _: &ClickEvent, window, cx| {
                     workbench.with_current_quick_input(window, cx, |input| input.click_row(row_index));
@@ -1041,7 +1051,7 @@ impl Workbench {
                 } else if inputs.hovered_header == Some(row_index) {
                     inputs.hovered_header = None;
                 }
-                cx.notify();
+                workbench.redraw_quick_input(cx);
             }))
             .child(div().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(header.label))
             .children(header.description.map(|description| div().ml(px(5.4)).min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(10.8)).child(description)))

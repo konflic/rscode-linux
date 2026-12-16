@@ -239,6 +239,9 @@ impl Workbench {
     /// Recomputes the active diff and places its view zones in its modified editor; other diff editors take theirs
     /// back.
     pub(in crate::workbench) fn update_diff_editor(&mut self) {
+        if self.editors.diffs.is_empty() {
+            return;
+        }
         let options = diff_options(|key| self.setting(key));
         let side_by_side = self.diff_side_by_side();
         let active = self.editors.active_tab().map(|tab| tab.model_id);
@@ -387,7 +390,7 @@ impl Workbench {
         let model = |uri: &Value| uri_parts(uri).ok().and_then(|(scheme, path)| self.editors.model(scheme, &path));
         let (Some(original), Some(modified)) = (model(original), model(modified)) else { return Value::Null };
         let (original, modified) = (&original.document().lines, &modified.document().lines);
-        let options = diff::DiffOptions { ignore_trim_whitespace, max_computation_time_ms, compute_moves, extend_to_subwords: false };
+        let options = diff::DiffOptions { algorithm: diff::DiffAlgorithm::Advanced, ignore_trim_whitespace, max_computation_time_ms, compute_moves, extend_to_subwords: false };
         let result = diff::compute_diff(original, modified, options);
         let line_range = |range: LineRange| json!({ "startLineNumber": range.start, "startColumn": 1, "endLineNumber": range.end, "endColumn": 1 });
         let text_range = |range: diff::Range, lines: &[String]| {
@@ -506,7 +509,7 @@ impl Workbench {
 
     /// The context keys of an active diff editor (editor.ts `TextCompareEditorActiveContext` and the diff
     /// editor's own `isInDiffEditor`).
-    pub(in crate::workbench) fn insert_diff_editor_context(&self, context: &mut std::collections::HashMap<String, Value>) {
+    pub(in crate::workbench) fn insert_diff_editor_context(&self, context: &mut crate::contextkey::KeyContext) {
         let Some(input) = self.editors.active_diff() else { return };
         if let Some(custom) = &input.custom {
             // webviewEditor.ts `WebviewEditor.ID`, sideBySideEditor.ts `SideBySideEditor.ID`.

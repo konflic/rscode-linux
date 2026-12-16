@@ -4,15 +4,15 @@ Run commands at the repository root. The editor requires a Wayland session. The 
 
 ## Build from source
 
-Use a separate VS Code 1.150.0 checkout. Set `VSCODE_SRC` to its path. Keep port changes under `port/patches`. The extension host builder patches a copy of the source tree.
+Use a separate VS Code 1.151.0 checkout. Set `VSCODE_SRC` to its path. Keep port changes under `port/patches`. The extension host builder patches a copy of the source tree.
 
 ```bash
 export VSCODE_SRC="$PWD/upstream"
-git clone --branch 1.150.0 --depth 1 https://github.com/microsoft/vscode "$VSCODE_SRC"
+git clone --branch 1.151.0 --depth 1 https://github.com/microsoft/vscode "$VSCODE_SRC"
 (
   cd "$VSCODE_SRC" || exit
-  VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.16.0 install &&
-    npx -y pnpm@12.16.0 run compile
+  VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.26.0 install &&
+    npx -y pnpm@12.26.0 run compile
 )
 port/tools/fetch-ghostty-zig-packages
 bun port/tools/build-exthost
@@ -38,8 +38,8 @@ To reproduce the release using prebuilt runtime resources, skip the pnpm steps a
 
 ```bash
 mkdir -p native/target/runtime
-curl -fL -o native/target/runtime.tar.gz https://github.com/rokartur/rscode/releases/download/v1.150.0.1/RSCode-1.150.0.1-linux-x64.tar.gz
-echo '22b06ee8439a5302f0fd0e7e865535c5b340b463c90899e2a5ec73a74c372efc  native/target/runtime.tar.gz' | sha256sum -c - &&
+curl -fL -o native/target/runtime.tar.gz https://github.com/rokartur/rscode/releases/download/v1.151.0.1/RSCode-1.151.0.1-linux-x64.tar.gz
+echo '51816fb5f8cc8b15423c462642da5917b57267953b07cfcfbcfeb9b4adaf6af1  native/target/runtime.tar.gz' | sha256sum -c - &&
   tar xzf native/target/runtime.tar.gz -C native/target/runtime --strip-components=1 &&
   port/tools/package-deb native/target/runtime
 ```
@@ -48,7 +48,7 @@ echo '22b06ee8439a5302f0fd0e7e865535c5b340b463c90899e2a5ec73a74c372efc  native/t
 
 Run `bun test port/tools port/extensions` and `bun port/tools/docs-check.ts`. After extracting the Debian package with `dpkg-deb -x`, point `APP` at the extracted executable under `usr/lib/rscode/rscode`. Run `port/tools/linux/smoke` and `FIXTURE=privacy-tests port/tools/linux/smoke` with that variable exported. Install Sway and Mesa Vulkan drivers for these checks. The smoke runner creates a headless Wayland session with XWayland disabled. Run `RSCODE_LIB="$(dirname "$APP")" bun port/tools/telemetry-source-check` to scan the packaged editor and resources for known telemetry endpoints.
 
-Use the stable tag `v1.150.0.1+privacy4` for Debian version `1.150.0.1+privacy4`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.
+Use the stable tag `v1.151.0.1+privacy5` for Debian version `1.151.0.1+privacy5`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.
 
 ## Nix
 

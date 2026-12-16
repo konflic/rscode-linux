@@ -114,7 +114,7 @@ impl Workbench {
     }
 
     /// The context keys `activeNamedLayout` and `hasNamedLayouts` (`NamedLayoutsContribution`).
-    pub(super) fn named_layouts_context(&self, context: &mut std::collections::HashMap<String, Value>) {
+    pub(super) fn named_layouts_context(&self, context: &mut crate::contextkey::KeyContext) {
         let active = self.named_layouts.active.as_deref().filter(|id| self.has_stored_layout(id)).unwrap_or(DEFAULT_ID);
         context.insert("activeNamedLayout".into(), json!(active));
         context.insert("hasNamedLayouts".into(), json!(self.has_stored_named_layouts()));

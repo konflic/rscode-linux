@@ -174,12 +174,13 @@ fn a_click_shows_the_file_picker(cx: &mut TestAppContext) {
 /// `breadcrumbs.useQuickPick` a selection opens Quick Open, `@` for a symbol, instead of a picker.
 #[gpui::test]
 fn toggle_to_on_and_use_quick_pick(cx: &mut TestAppContext) {
-    let (workbench, cx, _receiver, dir) = open(cx, "breadcrumbs-toggle-to-on", "text\n");
+    let (workbench, cx, _receiver, _) = open(cx, "breadcrumbs-toggle-to-on", "text\n");
     workbench.update(cx, |workbench, cx| {
-        workbench.load_keybindings(crate::keybindings::default_keybindings(&[]), dir.join("User/keybindings.json"));
+        let user = workbench.settings.lock().unwrap().user_home().to_path_buf();
+        workbench.load_keybindings(crate::keybindings::default_keybindings(&[]), user.join("keybindings.json"));
         // useQuickPick has no schema (breadcrumbs.ts `BreadcrumbsConfig`), so only settings.json sets it.
-        std::fs::create_dir_all(dir.join("User")).unwrap();
-        std::fs::write(dir.join("User/settings.json"), r#"{ "breadcrumbs.enabled": false, "breadcrumbs.useQuickPick": true }"#).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(user.join("settings.json"), r#"{ "breadcrumbs.enabled": false, "breadcrumbs.useQuickPick": true }"#).unwrap();
         workbench.reload_changed_settings_files(cx);
     });
     cx.run_until_parked();

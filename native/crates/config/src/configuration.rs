@@ -26,7 +26,7 @@ pub struct Configuration {
     /// the merged model per folder and language. A write to a layer field must call `layers_changed`.
     pub(crate) consolidated: RefCell<HashMap<FolderAndLanguage, ConfigurationModel>>,
     /// `context_keys`, dropped with the merged models.
-    pub(crate) context_keys: RefCell<Option<HashMap<String, Value>>>,
+    pub(crate) context_keys: RefCell<Option<Arc<HashMap<String, Value>>>>,
     /// Precomputed `config.*` context keys for `defaults` when all override layers are empty.
     pub(crate) default_context_keys: Option<Arc<HashMap<String, Value>>>,
 }
@@ -82,11 +82,12 @@ impl Configuration {
     }
 
     /// contextKeyService.ts `ConfigAwareContextValuesContainer`: `config.<setting>` is the setting's value, one key per
-    /// value that is not an object. Kept until a layer changes: the workbench asks for them several times a frame.
-    pub fn context_keys(&self) -> HashMap<String, Value> {
+    /// value that is not an object. Kept until a layer changes, and shared: the workbench asks for them several times a
+    /// frame, and they are thousands.
+    pub fn context_keys(&self) -> Arc<HashMap<String, Value>> {
         let empty_overrides = self.local_user.keys.is_empty() && self.workspace.keys.is_empty() && self.policy.keys.is_empty();
         if empty_overrides && let Some(keys) = &self.default_context_keys {
-            return (**keys).clone();
+            return keys.clone();
         }
         let mut cached = self.context_keys.borrow_mut();
         cached
@@ -100,7 +101,7 @@ impl Configuration {
                     let model = consolidated.entry(key).or_insert_with(|| self.consolidated(&Overrides::default()));
                     insert_context_keys("config", &model.contents, &mut keys);
                 }
-                keys
+                Arc::new(keys)
             })
             .clone()
     }

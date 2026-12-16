@@ -2,8 +2,7 @@
 //! down of the window resolves against the keybindings in the context of the focused part, before the
 //! focused element sees it. Multi-chord mode, its status messages and the context keys live here too.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{LazyCell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -22,6 +21,16 @@ use crate::editor::TextDocument;
 use crate::keybindings::{self, Chord, Item, Resolution, Resolver};
 use crate::system_wide_keybindings::{HotKeys, SystemWide};
 use crate::workbench::editor_options::{COLUMN_SELECTION, FOLDING, MULTI_CURSOR_MODIFIER};
+
+/// One dispatch, one snapshot, and only if a binding reads a `when` key. Most terminal input
+/// has no binding: cloning all settings and visiting every workbench part would delay the PTY write.
+struct DispatchContext<F>(LazyCell<crate::contextkey::KeyContext, F>);
+
+impl<F: FnOnce() -> crate::contextkey::KeyContext> crate::contextkey::Context for DispatchContext<F> {
+    fn value(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+}
 
 /// The keybindings and the dispatch state of `AbstractKeybindingService`.
 pub struct Keybindings {
@@ -60,6 +69,12 @@ impl Default for Keybindings {
     fn default() -> Self {
         Keybindings { defaults: Vec::new(), overrides: Vec::new(), user_file: None, watcher: None, reload: None, resolver: Resolver::new(Vec::new(), Vec::new()), generation: 0, chords: Vec::new(), chord_checker: None, system_wide: Rc::default(), logging: false, dispatching: None, hold_mode: None, single_modifier: None, single_modifier_clear: None }
     }
+}
+
+// The `key_context` builds of this thread, which a test counts per render.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static KEY_CONTEXT_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl Workbench {
@@ -244,13 +259,17 @@ impl Workbench {
         if self.find_input_keeps_arrow(keystroke, window) {
             return;
         }
-        // GPUI on Linux names a dead key composition after its composed keysym ("aacute"), which has no VS Code key
-        // code. It is not a modifier: the terminal still types its character, as xterm.js does from the keypress.
-        if chord.is_modifier_key() && !is_modifier_name(keystroke) && self.keybindings.chords.is_empty() && self.terminal_key(keystroke, &Resolution::NoMatchingKb, window, cx) {
-            cx.stop_propagation();
-            return;
-        }
         if chord.is_modifier_key() {
+            // XKB names composed and non-US characters by keysym (aacute, numerosign).
+            // Only plain text and Shift belong to the terminal's unknown-key fallback.
+            if !is_modifier_name(keystroke)
+                && self.keybindings.chords.is_empty()
+                && (!cfg!(target_os = "linux") || keystroke.modifiers.is_subset_of(&gpui::Modifiers::shift()))
+                && self.terminal_key(keystroke, &Resolution::NoMatchingKb, window, cx)
+            {
+                cx.stop_propagation();
+                return;
+            }
             self.log_keybinding("\\ Keyboard event cannot be dispatched in keydown phase.");
             if is_lone_modifier_up(keystroke) {
                 if keystroke.key == "alt" {
@@ -263,7 +282,7 @@ impl Workbench {
         let current: Vec<Chord> = self.keybindings.chords.iter().map(|(chord, _)| *chord).collect();
         let in_chord_mode = !current.is_empty();
         let mut log = Vec::new();
-        let resolution = self.keybindings.resolver.resolve_logged(&self.keybinding_context(window), &current, chord, &mut log);
+        let resolution = self.keybindings.resolver.resolve_logged(&DispatchContext(LazyCell::new(|| self.keybinding_context(window))), &current, chord, &mut log);
         for line in &log {
             self.log_keybinding(line);
         }
@@ -513,15 +532,17 @@ impl Workbench {
     /// `key_context` with `listScrollAtBoundary`, which only keybindings read (listCommands.ts,
     /// widgetNavigationCommands.ts). A draw that read it would depend on the focused list's scroll offset, so every
     /// part that evaluates a menu's `when` drew again on each frame of an Explorer scroll.
-    pub fn keybinding_context(&self, window: &Window) -> HashMap<String, Value> {
+    pub fn keybinding_context(&self, window: &Window) -> crate::contextkey::KeyContext {
         let mut context = self.key_context(window);
         self.list_scroll_context(window, &mut context);
         context
     }
 
     /// The context keys the keybindings' `when` clauses see: the keys extensions set, then the focused part's.
-    pub fn key_context(&self, window: &Window) -> HashMap<String, Value> {
-        let mut context = self.settings.lock().unwrap().configuration.context_keys();
+    pub fn key_context(&self, window: &Window) -> crate::contextkey::KeyContext {
+        #[cfg(test)]
+        KEY_CONTEXT_BUILDS.with(|builds| builds.set(builds.get() + 1));
+        let mut context = crate::contextkey::KeyContext::new(self.settings.lock().unwrap().configuration.context_keys());
         context.insert("isEditContextSupported".into(), json!(crate::webview::EDIT_CONTEXT_SUPPORTED));
         context.extend(self.context_keys.clone());
         // update.ts CONTEXT_UPDATE_STATE.
@@ -541,7 +562,7 @@ impl Workbench {
         context.insert("galleryFilterCapabilities".into(), json!("_Tag_ExtensionId_Category_ExtensionName_Target_Featured_SearchText_ExcludeWithFlags_"));
         // list.contribution.ts `ListContext`; listSupportsKeyboardNavigation is the deprecated name.
         for key in ["listSupportsTypeNavigation", "listSupportsKeyboardNavigation"] {
-            context.entry(key.into()).or_insert(json!(true));
+            context.insert_if_absent(key.into(), json!(true));
         }
         let editor_focused = self.editor_focus.is_focused(window);
         // The sticky lines, the hover, the find widget and the code action widget are part of the editor's DOM, so their focus is the editor's but not its text's.
@@ -644,7 +665,8 @@ impl Workbench {
             };
             context.insert("activeEditor".into(), json!(pane));
             // contextkeys.ts `applyAvailableEditorIds`; every use reads it as a boolean, so the showing editor's id stands in for the list.
-            if let Some((_, editor_id)) = self.active_editor_type() {
+            // `getAvailableEditorIds`: none while an untitled file's contents belong to its editor (`canSwitchUntitledEditor`).
+            if let Some((_, editor_id)) = self.active_editor_type().filter(|(resource, editor_id)| self.can_switch_untitled_editor(resource, editor_id)) {
                 context.insert("activeEditorAvailableEditorIds".into(), json!(editor_id));
             }
             self.webview_editor_context(&mut context);

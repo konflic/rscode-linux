@@ -405,8 +405,8 @@ impl Workbench {
 
     /// The root context service's keys an editor's `when` reads: the configuration's, the extensions' and
     /// `isEditContextSupported`. The focus-scoped keys of `key_context` live in scoped services upstream.
-    fn resolver_context(&self) -> std::collections::HashMap<String, Value> {
-        let mut context = self.settings.lock().unwrap().configuration.context_keys();
+    fn resolver_context(&self) -> crate::contextkey::KeyContext {
+        let mut context = crate::contextkey::KeyContext::new(self.settings.lock().unwrap().configuration.context_keys());
         context.insert("isEditContextSupported".into(), json!(crate::webview::EDIT_CONTEXT_SUPPORTED));
         // `setContext` writes the same global service, so it overrides a built-in key.
         context.extend(self.context_keys.clone());
@@ -616,6 +616,48 @@ impl Workbench {
         editors.into_iter().map(|(_, _, editor)| editor).collect()
     }
 
+    /// contextkeys.ts `canSwitchUntitledEditor` (1.151.0, #352734): an untitled resource can be handed to another
+    /// editor only while the editor showing it (`editor_id`) is backed by its text model: the text editor, or a text
+    /// based custom editor (`EditorInputCapabilities.UsesTextModel`) with the model still there. A binary custom editor
+    /// or a notebook took the contents over. A diff checks both sides.
+    pub(super) fn can_switch_untitled_editor(&self, resource: &Value, editor_id: &str) -> bool {
+        if let Some(diff) = self.editors.active_diff()
+            && uri_parts(resource).is_ok_and(|(scheme, path)| diff.modified.scheme == scheme && diff.modified.path == path)
+        {
+            let original = uri_value(&diff.original.scheme, &diff.original.path);
+            if !self.can_switch_untitled_side(&original, editor_id) {
+                return false;
+            }
+        }
+        self.can_switch_untitled_side(resource, editor_id)
+    }
+
+    fn can_switch_untitled_side(&self, resource: &Value, editor_id: &str) -> bool {
+        let Ok((scheme, path)) = uri_parts(resource) else { return true };
+        if scheme != "untitled" || editor_id == TEXT_EDITOR_ID {
+            return true;
+        }
+        let uses_text_model = self.webview_panels.custom_editors.providers.get(editor_id).is_some_and(|provider| provider.text);
+        uses_text_model && self.editors.model(scheme, &path).is_some()
+    }
+
+    /// editorResolverService.ts `getEditors({ excludeExclusiveEditors: true, untitledResource })` (1.151.0, #352732):
+    /// every editor not `exclusive` that can open an untitled resource, the text editor first and the others by rank,
+    /// as `resource_editors` gives them. Every contributed editor creates untitled inputs (customEditors.ts,
+    /// notebookServiceImpl.ts, whose `canSupportResource` takes `untitled`); a glob that names another scheme or is empty
+    /// does not apply (`isGlobPatternApplicableToUntitled`).
+    pub(super) fn untitled_editors(&self) -> Vec<(String, String, String, u8, bool)> {
+        let mut editors = vec![(TEXT_EDITOR_ID.to_owned(), "Text Editor".to_owned(), "Built-in".to_owned(), RANK_BUILTIN, false)];
+        for contribution in self.editor_contributions() {
+            if contribution.rank == RANK_EXCLUSIVE || editors.iter().any(|(id, ..)| *id == contribution.view_type) || !contribution.patterns.iter().any(|pattern| glob_applies_to_untitled(pattern)) {
+                continue;
+            }
+            editors.push((contribution.view_type, contribution.display_name, contribution.provider, contribution.rank, false));
+        }
+        editors[1..].sort_by_key(|(.., rank, _)| std::cmp::Reverse(*rank));
+        editors
+    }
+
     /// editorResolverService.ts `getResourceForPatternMatching`: an untitled resource without an extension or an
     /// associated file matches editor globs by the first extension of its model's language, e.g. `Untitled-1.txt`.
     fn pattern_resource(&self, scheme: &str, path: &Path) -> std::path::PathBuf {
@@ -662,7 +704,11 @@ impl Workbench {
         let (default_id, pattern) = self.default_editor(scheme, &path, true, false);
         let mut entries = Vec::new();
         let mut ids = Vec::new();
-        let mut editors = self.resource_editors(scheme, &path, false);
+        // openWithEditorPicker.ts `getEditorPicks`: an untitled resource lists the editors that can open it.
+        let mut editors = match scheme {
+            "untitled" => self.untitled_editors(),
+            _ => self.resource_editors(scheme, &path, false),
+        };
         editors.sort_by_key(|(id, ..)| id != TEXT_EDITOR_ID);
         for (id, label, detail, _, _) in editors {
             let description = match (id == current, id == default_id) {
@@ -1339,6 +1385,21 @@ fn memento_contributions(memento: &Value) -> Vec<Contribution> {
         });
     }
     contributions
+}
+
+/// editorResolverService.ts `isGlobPatternApplicableToUntitled` (1.151.0, #352732): not empty, and a scheme it
+/// starts with (`custom-scheme:/**`) is `untitled`.
+fn glob_applies_to_untitled(pattern: &str) -> bool {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return false;
+    }
+    // `^([a-zA-Z][a-zA-Z0-9+.-]*):`
+    let scheme_end = pattern.find(':').filter(|&end| {
+        let scheme = &pattern[..end];
+        scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    });
+    scheme_end.is_none_or(|end| pattern[..end].eq_ignore_ascii_case("untitled"))
 }
 
 fn custom_editor_contributions(extensions: &[exthost::scan::ScannedExtension]) -> Vec<Contribution> {

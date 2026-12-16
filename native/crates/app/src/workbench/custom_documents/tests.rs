@@ -618,5 +618,5 @@ fn a_moved_custom_text_editor_keeps_the_messages_posted_before_its_new_webview_l
     let handle = workbench.read_with(cx, |workbench, _| workbench.webview_panels.panels[0].handle.clone());
     let posted = workbench.update_in(cx, |workbench, window, cx| workbench.handle_webview_request("$postMessage", &[json!(handle), json!("{}")], window, cx));
     assert!(matches!(posted, Outcome::Ready(Ok(Value::Bool(true)))));
-    let _ = std::fs::remove_dir_all(dir);
+    crate::workbench::text_files::tests::remove_workspace_from_disk(&workbench, &dir, cx);
 }

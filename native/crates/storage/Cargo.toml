@@ -8,7 +8,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-getrandom = "0.4"
 rusqlite = "0.44"
 serde.workspace = true
 serde_json.workspace = true

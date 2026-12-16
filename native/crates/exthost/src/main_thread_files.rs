@@ -3,7 +3,7 @@
 //! and the changes of the workspace folder, of extension watchers and of extension providers (`$onFileEvent`).
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use config::service::Settings;
 use files::disk::Disk;
 use files::operations::{FileOperation, SourceTarget, UndoInfo, WorkingCopyFiles};
 use files::user_data::FileUserDataProvider;
-use files::watcher::{Change, ChangeType, OnError, Watcher};
+use files::watcher::{Change, ChangeType, FileChanges, FileChangesSubscription, OnError, Watcher};
 use files::{FileError, FileSystem, Mode, Resource, Stat};
 use serde_json::{Value, json};
 
@@ -22,10 +22,6 @@ use crate::{Waker, WakingSender};
 use crate::scan::{ScannedExtension, file_uri};
 use crate::session::{CallResult, Session};
 use crate::settings_file_system;
-
-/// The id of the first workspace folder's watch, the next folders count down; extension sessions are numbered by
-/// the host from 0 up.
-const WORKSPACE_WATCH: u64 = u64::MAX;
 
 /// debug.ts `DEBUG_MEMORY_SCHEME`: the workbench's DebugMemoryFileSystemProvider.
 pub const DEBUG_MEMORY_SCHEME: &str = "vscode-debug-memory";
@@ -40,8 +36,11 @@ struct ExtensionProvider {
 }
 
 pub struct MainThreadFiles {
-    /// `None` when the system refused a watcher (inotify `max_user_instances`); the session goes on unwatched.
+    /// Extensions' uncorrelated watches outside the workspace folders; `None` when the system refused a watcher
+    /// (inotify `max_user_instances`), and the session goes on unwatched.
     watcher: Option<Watcher>,
+    /// The window's workspace changes (`FileChanges`), forwarded as uncorrelated `file` events.
+    _workspace_changes: FileChangesSubscription,
     /// Correlated extension watchers and `vscode-userdata` watchers each get their own, so their events carry the
     /// session and the scheme.
     correlated: HashMap<u64, Watcher>,
@@ -61,17 +60,22 @@ pub struct MainThreadFiles {
 }
 
 impl MainThreadFiles {
-    /// `WorkspaceWatcher.watchWorkspace`: each folder recursively, minus its `files.watcherExclude` patterns set to true.
-    pub fn new(folders: &[(PathBuf, Vec<String>)], extensions: &[ScannedExtension], settings: Arc<Mutex<Settings>>, waker: Waker, on_error: OnError) -> Self {
+    /// mainThreadFileSystemEventService.ts: the workspace's changes are the window's (`workspace_changes`, which the
+    /// workbench's workspace watcher publishes), forwarded as `$onFileEvent`; the session watches only
+    /// what extensions ask for besides.
+    pub fn new(workspace_changes: &FileChanges, extensions: &[ScannedExtension], settings: Arc<Mutex<Settings>>, waker: Waker, on_error: OnError) -> Self {
         let (sender, receiver) = channel();
         let sender = WakingSender::new(sender, waker);
         let workspace_sender = sender.clone();
-        let watcher = Watcher::new(move |changes| {
-            let _ = workspace_sender.send((None, "file", changes));
+        let subscription = workspace_changes.subscribe(move |changes| {
+            let _ = workspace_sender.send((None, "file", changes.to_vec()));
         });
-        // workspaceWatcher.ts `onDidWatchError`: a refused folder or watcher does not end the session (issue 105); a
-        // folder's error reaches the workbench.
-        let mut watcher = match watcher {
+        let uncorrelated_sender = sender.clone();
+        let watcher = Watcher::new(move |changes| {
+            let _ = uncorrelated_sender.send((None, "file", changes));
+        });
+        // A refused watcher does not end the session (issue 105).
+        let watcher = match watcher {
             Ok(watcher) => {
                 watcher.on_error(on_error.clone());
                 Some(watcher)
@@ -81,12 +85,6 @@ impl MainThreadFiles {
                 None
             }
         };
-        for (index, (folder, excludes)) in folders.iter().enumerate() {
-            let Some(watcher) = &mut watcher else { break };
-            if let Err(error) = watcher.watch(WORKSPACE_WATCH - index as u64, folder, true, excludes) {
-                eprintln!("[File Watcher] {}: {error}", folder.display());
-            }
-        }
         let mut activation_schemes = HashSet::new();
         for extension in extensions {
             for event in extension.description["activationEvents"].as_array().into_iter().flatten() {
@@ -97,6 +95,7 @@ impl MainThreadFiles {
         }
         MainThreadFiles {
             watcher,
+            _workspace_changes: subscription,
             correlated: HashMap::new(),
             sender,
             receiver,
@@ -258,6 +257,10 @@ fn watch(fs: &mut Providers, watch_session: u64, uri: &Value, options: &Value, c
         return;
     }
     let path = files::disk::fs_path(&resource);
+    // mainThreadFileSystemEventService.ts $watch checks the current workspace for every request.
+    if recursive && resource.scheme == "file" && fs.session.workspace.as_ref().is_some_and(|workspace| workspace.contains_file(&path)) {
+        return;
+    }
     let excludes: Vec<String> = options["excludes"].as_array().into_iter().flatten().filter_map(|pattern| pattern.as_str().map(str::to_owned)).collect();
     let main_thread = files(fs.session);
     // FileUserDataProvider.watch: the disk changes reach the watcher as `vscode-userdata` changes.
@@ -595,6 +598,8 @@ fn source_targets(files: &[SourceTarget]) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use config::registry::Registry;
 
     use super::*;
@@ -604,7 +609,7 @@ mod tests {
     #[test]
     fn user_data_watch_events_keep_their_scheme() {
         let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), PathBuf::from("/nonexistent/User"), None)));
-        let mut main_thread = MainThreadFiles::new(&[], &[], settings, crate::Inbox::default().waker(), Arc::new(|_: &_| {}));
+        let mut main_thread = MainThreadFiles::new(&FileChanges::default(), &[], settings, crate::Inbox::default().waker(), Arc::new(|_: &_| {}));
         let path = PathBuf::from("/nonexistent/User/settings.json");
         main_thread.sender.send((Some(7), files::user_data::SCHEME, vec![Change { path: path.clone(), kind: ChangeType::Added }])).unwrap();
         main_thread.sender.send((None, "file", vec![Change { path: path.clone(), kind: ChangeType::Updated }])).unwrap();
@@ -615,43 +620,53 @@ mod tests {
         assert_eq!(events[1]["changed"][0], file_uri(&path));
     }
 
-    /// workspaceWatcher.ts `onDidWatchError`: a workspace folder the watcher refuses leaves the session running and
-    /// reaches the workbench's `onDidWatchError`.
+    /// mainThreadFileSystemEventService.ts: the workspace's changes reach the extensions from the window's workspace
+    /// watcher (`FileChanges`); the session does not watch the folders a second time.
     #[test]
-    fn a_folder_that_cannot_be_watched_does_not_end_the_session() {
-        use std::os::unix::fs::PermissionsExt;
+    fn the_workspace_changes_come_from_the_window() {
         let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), PathBuf::from("/nonexistent/User"), None)));
-        let watched = std::env::temp_dir().join(format!("watch-error-{}", std::process::id()));
-        let denied = std::env::temp_dir().join(format!("watch-error-denied-{}", std::process::id()));
-        std::fs::create_dir_all(&watched).unwrap();
-        std::fs::create_dir_all(&denied).unwrap();
-        std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
-        // A path it cannot stat (a NUL byte) or a missing one is suspended without an error (parcelWatcher.ts
-        // `isPathValid`); inotify refuses a folder without read permission.
-        let folders = [(PathBuf::from("/nonexistent/fol\0der"), Vec::new()), (denied.clone(), Vec::new()), (watched.clone(), Vec::new())];
-        let (errors, reported) = channel();
-        let on_error: OnError = Arc::new(move |error: &_| errors.send(error.to_string()).unwrap());
-        let mut main_thread = MainThreadFiles::new(&folders, &[], settings, crate::Inbox::default().waker(), on_error);
-        let readable = std::fs::read_dir(&denied).is_ok();
-        std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::remove_dir(&denied).unwrap();
-        // The refused folder reaches the workbench's `onDidWatchError` (FSEvents, and root, watch it).
-        if cfg!(target_os = "linux") && !readable {
-            assert_eq!(reported.try_iter().count(), 1);
+        let folder = std::env::temp_dir().join(format!("workspace-changes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let workspace_changes = FileChanges::default();
+        let mut main_thread = MainThreadFiles::new(&workspace_changes, &[], settings, crate::Inbox::default().waker(), Arc::new(|_: &_| {}));
+        // A write on the disk: only the window's watcher would see it.
+        std::fs::write(folder.join("disk.txt"), "x").unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        let own = main_thread.take_events();
+        workspace_changes.publish(&[Change { path: folder.join("published.txt"), kind: ChangeType::Added }]);
+        let forwarded = main_thread.take_events();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(own.is_empty(), "the session watched the folder itself: {own:?}");
+        assert_eq!(forwarded.len(), 1);
+        assert_eq!(forwarded[0]["created"][0], file_uri(&folder.join("published.txt")));
+    }
+
+    /// mainThreadFileSystemEventService.ts `$watch`: an uncorrelated recursive request inside a workspace folder is
+    /// refused (the workspace watcher reports it); a flat one is watched.
+    #[test]
+    fn an_uncorrelated_recursive_watch_inside_the_workspace_is_refused() {
+        let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), PathBuf::from("/nonexistent/User"), None)));
+        let folder = std::env::temp_dir().join(format!("workspace-refused-{}", std::process::id()));
+        let inside = folder.join("src");
+        std::fs::create_dir_all(&inside).unwrap();
+        let local = config::workspace::WorkspaceFolder::file(folder.clone(), "local".into());
+        let workspace = crate::main_thread_workspace::MainThreadWorkspace::new(vec![local], settings.clone(), std::path::Path::new("/app"), crate::Inbox::default().waker());
+        let main_thread = MainThreadFiles::new(&FileChanges::default(), &[], settings, crate::Inbox::default().waker(), Arc::new(|_: &_| {}));
+        let (host, _peer) = crate::ExtensionHost::silent(crate::Inbox::default());
+        let mut session = Session::new(host);
+        session.files = Some(main_thread);
+        session.workspace = Some(workspace);
+        for (watch_session, path, recursive) in [(1, &folder, true), (2, &inside, true), (3, &inside, false)] {
+            let args = [json!("ext.id"), json!(watch_session), file_uri(path), json!({ "recursive": recursive }), json!(false)].map(Arg::Json);
+            assert!(matches!(serve(&mut session, 1, "$watch", &args), Message::ReplyOk { .. }));
         }
-        // The folder after the refused one is still watched.
-        let file = watched.join("a.txt");
-        let mut seen = false;
-        for _ in 0..100 {
-            std::fs::write(&file, "x").unwrap();
-            std::thread::sleep(Duration::from_millis(50));
-            if main_thread.take_events().iter().any(|event| event.to_string().contains("a.txt")) {
-                seen = true;
-                break;
-            }
-        }
-        std::fs::remove_dir_all(&watched).unwrap();
-        assert!(seen);
+        let roots = files(&mut session).watcher.as_ref().unwrap().roots();
+        assert_eq!(roots, [inside]);
+        session.workspace.as_mut().unwrap().set_folders(Vec::new());
+        let args = [json!("ext.id"), json!(4), file_uri(&folder), json!({ "recursive": true }), json!(false)].map(Arg::Json);
+        assert!(matches!(serve(&mut session, 1, "$watch", &args), Message::ReplyOk { .. }));
+        assert!(files(&mut session).watcher.as_ref().unwrap().roots().contains(&folder));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// A correlated watch of a path the watcher refuses (a NUL byte; a missing one is suspended) reaches the
@@ -661,7 +676,7 @@ mod tests {
         let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), PathBuf::from("/nonexistent/User"), None)));
         let (errors, reported) = channel();
         let on_error: OnError = Arc::new(move |error: &_| errors.send(error.to_string()).unwrap());
-        let main_thread = MainThreadFiles::new(&[], &[], settings, crate::Inbox::default().waker(), on_error);
+        let main_thread = MainThreadFiles::new(&FileChanges::default(), &[], settings, crate::Inbox::default().waker(), on_error);
         let (host, _peer) = crate::ExtensionHost::silent(crate::Inbox::default());
         let mut session = Session::new(host);
         session.files = Some(main_thread);

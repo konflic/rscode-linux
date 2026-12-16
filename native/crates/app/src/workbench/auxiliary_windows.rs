@@ -432,7 +432,7 @@ impl Workbench {
     }
 
     /// contextkeys.ts `IsAuxiliaryWindowFocusedContext`, and the auxiliary part's `IsAuxiliaryWindowContext`.
-    pub(super) fn auxiliary_window_context(&self, window: &Window, context: &mut std::collections::HashMap<String, Value>) {
+    pub(super) fn auxiliary_window_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         let auxiliary = self.auxiliary_part_of_window(window).is_some();
         context.insert("isAuxiliaryWindowFocusedContext".into(), json!(auxiliary));
         context.insert("isAuxiliaryWindow".into(), json!(auxiliary));
@@ -540,11 +540,12 @@ impl Workbench {
         let action_widget = self.action_widget(window, cx);
         let hover = self.hover_widget(window, cx);
         let mut overlays: Vec<AnyElement> = Vec::new();
-        overlays.extend(quick_input.map(|widget| div().absolute().top_0().left_0().child(widget).into_any_element()));
-        overlays.extend(context_menu);
-        overlays.extend(dialog);
-        overlays.extend(action_widget);
-        overlays.extend(hover);
+        overlays.extend(quick_input.map(|widget| super::webview_panels::over_webviews(div().absolute().top_0().left_0().child(widget))));
+        overlays.extend(context_menu.map(super::webview_panels::over_webviews));
+        overlays.extend(dialog.map(super::webview_panels::over_webviews));
+        overlays.extend(action_widget.map(super::webview_panels::over_webviews));
+        // As the main window's, above the overlays it belongs to (a dialog's close button) and the webviews.
+        overlays.extend(hover.map(super::webview_panels::over_webviews));
         overlays
     }
 

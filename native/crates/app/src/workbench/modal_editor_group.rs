@@ -220,7 +220,7 @@ impl Workbench {
     }
 
     /// The modal context keys while focus is in the modal part.
-    pub(super) fn modal_group_context(&self, window: &Window, context: &mut std::collections::HashMap<String, Value>) {
+    pub(super) fn modal_group_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         if !self.modal_group_focused(window) {
             return;
         }

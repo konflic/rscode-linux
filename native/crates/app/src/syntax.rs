@@ -102,7 +102,12 @@ pub struct Tokenization {
     brackets: RefCell<Option<Rc<DocumentBrackets>>>,
     /// `DefaultBackgroundTokenizer._isScheduled`.
     background_scheduled: Cell<bool>,
+    /// When a view last drew the model: the port's `isAttachedToEditor` for background tokenization.
+    drawn_at: Cell<Option<Instant>>,
 }
+
+/// A model no view drew for this long counts as detached from its editors (`background_detached`).
+const DETACHED_AFTER: Duration = Duration::from_millis(500);
 
 /// textModelTokens.ts `TrackingTokenizationStateStore` with each line's tokens: a line's tokens stay, stale, after an
 /// edit until it is tokenized again, and an end state equal to the old one ends the retokenizing.
@@ -671,6 +676,23 @@ impl Tokenization {
     /// `DefaultBackgroundTokenizer._beginBackgroundTokenization`: true when lines wait for tokens and no background
     /// tokenization is scheduled yet, which the caller then schedules; with tree-sitter, the lines whose tokens a
     /// result changed wait to be read again.
+    /// A view drew the model now.
+    pub fn mark_drawn(&self) {
+        self.drawn_at.set(Some(Instant::now()));
+    }
+
+    /// textModelTokens.ts `_beginBackgroundTokenization` and `_backgroundTokenizeWithDeadline` run only while the
+    /// model is attached to an editor (`isAttachedToEditor`). The port counts a model no view drew for
+    /// `DETACHED_AFTER` as detached, a hidden tab's or a closed group's: the scheduled run ends, and the next draw
+    /// begins it again (port/notes.md, "Background tokenization of hidden models").
+    pub fn background_detached(&self) -> bool {
+        let detached = self.drawn_at.get().is_none_or(|drawn| drawn.elapsed() > DETACHED_AFTER);
+        if detached {
+            self.background_scheduled.set(false);
+        }
+        detached
+    }
+
     pub fn begin_background_tokenization(&self, lines: &[String]) -> bool {
         if !self.has_grammar() || self.background_scheduled.get() || self.synced(lines).invalid.is_empty() {
             return false;
@@ -975,6 +997,25 @@ mod tests {
         let (first, state) = grammar.tokenize_line("let a = 1;", None).unwrap();
         let (second, _) = grammar.tokenize_line("let b = 2;", Some(&state)).unwrap();
         assert!(Rc::ptr_eq(&first[0].scopes, &second[0].scopes), "{:?}", first[0].scopes.names());
+    }
+
+    /// textModelTokens.ts: background tokenization runs only while the model is attached to an editor. A model
+    /// never drawn, or not drawn for `DETACHED_AFTER`, ends its scheduled run; the next draw begins it again.
+    #[test]
+    fn background_tokenization_stops_for_a_model_no_view_draws() {
+        let extensions = exthost::scan::scan_builtin_extensions(&Path::new(env!("VSCODE_SRC")).join("extensions")).unwrap();
+        let languages = Languages::new(&extensions);
+        let lines: Vec<String> = (0..200).map(|line| format!("let a{line} = {line};")).collect();
+        let tokens = Tokenization::new(languages.grammars.grammar("typescript"));
+        assert!(tokens.begin_background_tokenization(&lines));
+        assert!(tokens.background_detached(), "never drawn");
+        assert!(tokens.begin_background_tokenization(&lines), "the run ended, so a draw begins another");
+        tokens.mark_drawn();
+        assert!(!tokens.background_detached(), "drawn just now");
+        assert!(!tokens.begin_background_tokenization(&lines), "still scheduled");
+        tokens.drawn_at.set(Instant::now().checked_sub(DETACHED_AFTER * 2));
+        assert!(tokens.background_detached(), "hidden for a while");
+        assert!(tokens.begin_background_tokenization(&lines));
     }
 
     /// An edit that leaves a line's end state as it was retokenizes that line only; one that changes it carries on

@@ -13,7 +13,7 @@ use gpui::{
     App, Axis, Bounds, Context, DispatchPhase, EntityId, Hitbox, HitboxBehavior, IntoElement, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, Point, Rgba, ScrollDelta, ScrollHandle, ScrollEvent, Styled, Task, Window, canvas, div, fill, point, prelude::*, px, size,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::Workbench;
 use super::editor_view::Scrollbars;
@@ -450,7 +450,7 @@ impl Workbench {
     }
 
     /// listService.ts `createScrollObserver`: where the focused list's scroll position is.
-    pub(super) fn list_scroll_context(&self, window: &Window, context: &mut HashMap<String, Value>) {
+    pub(super) fn list_scroll_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         let Some(list) = self.focused_list(window) else { return };
         let scroller = self.list_scroller(list);
         let (position, max) = (scroller.position(), scroller.max_position());
@@ -575,6 +575,8 @@ impl Workbench {
                 });
                 let hovered_slider = move |window: &Window| sliders.iter().any(|slider| slider.contains(&window.mouse_position()));
                 let painted_hover = hovered_slider(window);
+                // The view this paints in draws the slider's hover again, not the whole window.
+                let painted_in = window.current_view();
                 let workbench_moved = workbench.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase != DispatchPhase::Bubble {
@@ -590,7 +592,7 @@ impl Workbench {
                     if over != mouse_over {
                         workbench_moved.update(cx, |workbench, cx| workbench.list_mouse_over(list, over, cx));
                     } else if hovered_slider(window) != painted_hover {
-                        window.refresh();
+                        cx.notify(painted_in);
                     }
                 });
                 let workbench_released = workbench.clone();

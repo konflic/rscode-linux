@@ -33,7 +33,7 @@ use crate::languages::{BINARY_TEXT_FILE_MODE, PLAINTEXT};
 use crate::notifications::{Action, Notification, Run, Severity};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 #[cfg(test)]
 mod untitled_tests;
 
@@ -895,7 +895,11 @@ impl Workbench {
     /// `files_changed`.
     pub fn start_file_watcher(&mut self, cx: &mut Context<Self>) {
         let (sender, mut receiver) = mpsc::unbounded::<Vec<Change>>();
-        let mut watcher = match Watcher::new(move |changes| drop(sender.unbounded_send(changes))) {
+        let file_changes = self.file_changes.clone();
+        let mut watcher = match Watcher::new(move |changes| {
+            file_changes.publish(&changes);
+            drop(sender.unbounded_send(changes));
+        }) {
             Ok(watcher) => watcher,
             Err(error) => return eprintln!("[File Watcher] {error}"),
         };
@@ -958,10 +962,13 @@ impl Workbench {
     pub(super) fn files_changed(&mut self, changes: Vec<Change>, cx: &mut Context<Self>) {
         self.search_editor_files_changed(&changes, cx);
         // explorerService.ts `onDidChangeFiles`: the tree reads the disk as it draws, so a file added to or deleted
-        // from a folder it shows draws it again.
+        // from a folder it shows draws it again; so does a shown folder deleted or added itself, a workspace folder
+        // above all, whose parent the tree does not show and whose deleted children `coalesce` drops.
         if let Some(tree) = self.folder.as_ref() {
+            // A `.gitignore` edit or a folder's change lists the rows again for `key_context` too.
+            tree.invalidate_rows();
             let shown = |folder: &Path| tree.is_expanded(folder) || tree.workspace.folders.iter().any(|root| root.fs_path() == folder);
-            if changes.iter().any(|change| change.kind != ChangeType::Updated && change.path.parent().is_some_and(shown)) {
+            if changes.iter().any(|change| change.kind != ChangeType::Updated && (shown(&change.path) || change.path.parent().is_some_and(shown))) {
                 cx.notify();
             }
         }

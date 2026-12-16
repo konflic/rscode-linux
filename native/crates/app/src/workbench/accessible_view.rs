@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use gpui::{ClickEvent, ClipboardItem, Context, FocusHandle, Keystroke, Role, ScrollEvent, Window, div, prelude::*, px};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::Workbench;
 use super::content_hover::PartContent;
@@ -238,7 +238,7 @@ impl Workbench {
     }
 
     /// The context keys of accessibilityConfiguration.ts the view sets.
-    pub(super) fn accessible_view_context(&self, context: &mut HashMap<String, Value>) {
+    pub(super) fn accessible_view_context(&self, context: &mut crate::contextkey::KeyContext) {
         let Some(shown) = &self.accessibility.view.shown else { return };
         context.insert("accessibleViewIsShown".into(), json!(!shown.help));
         context.insert("accessibilityHelpIsShown".into(), json!(shown.help));
@@ -1078,6 +1078,8 @@ fn selected_text(lines: &[String], selection: Selection) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
 
     #[test]

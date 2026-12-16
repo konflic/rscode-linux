@@ -7,7 +7,7 @@ mod search_suggest;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -448,7 +448,7 @@ impl Workbench {
     }
 
     /// The context keys of the Settings editor (`inSettingsEditor` and its widgets').
-    pub(super) fn settings_editor_context(&self, window: &Window, context: &mut HashMap<String, Value>) {
+    pub(super) fn settings_editor_context(&self, window: &Window, context: &mut crate::contextkey::KeyContext) {
         if !self.settings_editor_focused(window) {
             return;
         }

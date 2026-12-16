@@ -40,6 +40,8 @@ use super::{BRIDGE_SCRIPT, HOST_SITE, HTTP_LOOPBACK_ONLY_RULES, MESSAGE_HANDLER,
 /// The view of a webview, which `place` shows.
 pub type View = Rc<Offscreen>;
 
+mod pump;
+
 thread_local! {
     static SUPPORTED: OnceCell<bool> = const { OnceCell::new() };
     /// Every live view, for `pump_gtk` to upload what GTK painted and to hand keys to the one with the keyboard.
@@ -67,21 +69,27 @@ pub fn pump_gtk(cx: &mut App) {
         if PAGE_KEY.get() {
             return;
         }
-        let Some(view) = live_views().into_iter().find(|view| view.state.borrow().keyboard && view.state.borrow().window == Some(Window::window_handle(window))) else { return };
+        let Some(view) = keyboard_view(window) else { return };
         if view.send_key(&event.keystroke) {
             cx.stop_propagation();
         }
     })
     .detach();
-    // shortcut: polls every 8 ms; hand glib's poll fds to GPUI's loop if the wakeups show up in power use.
+    // GTK's events run as soon as one of GLib's poll fds is ready, a GLib timeout is due, or GPUI hands
+    // GTK something (`pump::nudge_pump`); at least every 50 ms, and every 8 ms while there is no doorbell.
     cx.spawn(async move |cx| {
+        let mut pump = pump::Pump::new(Duration::from_millis(8));
         loop {
             if SUPPORTED.with(|supported| supported.get() == Some(&true)) {
                 let context = glib::MainContext::default();
-                while context.iteration(false) {}
+                let mut dispatched = false;
+                while context.iteration(false) {
+                    dispatched = true;
+                }
                 cx.update(upload_painted);
+                pump.ran(&context, dispatched);
             }
-            cx.background_executor().timer(Duration::from_millis(8)).await;
+            pump.wait(cx.background_executor()).await;
         }
     })
     .detach();
@@ -92,6 +100,51 @@ pub fn dispatch_page_keystroke(window: &mut Window, keystroke: Keystroke, cx: &m
     PAGE_KEY.set(true);
     window.dispatch_keystroke(keystroke, cx);
     PAGE_KEY.set(false);
+}
+
+/// Whether `keystroke`, which GPUI received in `window`, goes to the page of the webview with the keyboard there
+/// (`pump_gtk`) rather than to the workbench's keybindings. The page hands every key back as `did-keydown` (index.html
+/// `handleInnerKeydown`), which reaches the keybindings through `dispatch_page_keystroke`, as upstream's webviews do.
+/// GPUI runs every keystroke interceptor whatever an earlier one did, so `pump_gtk`'s `stop_propagation` keeps the key
+/// from GPUI's keymap but not from the workbench's keybindings, an interceptor too, which skip it here: dispatched on
+/// the way in as well, a key ran its binding twice (Ctrl+V pasted twice, Ctrl+Z undid twice).
+pub fn page_takes_keystroke(keystroke: &Keystroke, window: &Window) -> bool {
+    if PAGE_KEY.get() {
+        return false;
+    }
+    #[cfg(test)]
+    if TEST_KEYBOARD_WINDOW.get() == Some(window.window_handle()) {
+        return takes_key(keystroke, true);
+    }
+    keyboard_view(window).is_some_and(|view| takes_key(keystroke, view.web.window().is_some()))
+}
+
+/// The view with the keyboard in `window`, the one `pump_gtk` hands its keys to: `page_takes_keystroke` asks about the
+/// same view, so the workbench skips exactly the keys that view takes.
+fn keyboard_view(window: &Window) -> Option<Rc<Offscreen>> {
+    live_views().into_iter().find(|view| {
+        let state = view.state.borrow();
+        state.keyboard && state.window == Some(window.window_handle())
+    })
+}
+
+/// Whether the view with the keyboard takes `keystroke` from GPUI: `pump_gtk` stops the keys `Offscreen::send_key`
+/// presses in the view, those GTK has a key value for, once the view has a GDK window (`realized`). Any other key (a
+/// lone modifier, one GTK cannot name) stays with GPUI and the workbench's keybindings.
+fn takes_key(keystroke: &Keystroke, realized: bool) -> bool {
+    realized && gdk_keyval(keystroke).is_some()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The window whose keys a webview's page takes in tests, which have no GTK and so no view.
+    static TEST_KEYBOARD_WINDOW: Cell<Option<AnyWindowHandle>> = const { Cell::new(None) };
+}
+
+/// Gives the keys of `window` to a webview's page in a test, as a view with the keyboard there would take them.
+#[cfg(test)]
+pub fn set_test_keyboard_window(window: Option<AnyWindowHandle>) {
+    TEST_KEYBOARD_WINDOW.set(window);
 }
 
 fn live_views() -> Vec<Rc<Offscreen>> {
@@ -105,7 +158,7 @@ fn live_views() -> Vec<Rc<Offscreen>> {
 fn upload_painted(cx: &mut App) {
     for view in live_views() {
         let Some(handle) = view.state.borrow().window.filter(|_| view.state.borrow().damage.is_some()) else { continue };
-        let _ = handle.update(cx, |_, window, _| view.upload(window));
+        let _ = handle.update(cx, |_, window, cx| view.upload(window, cx));
     }
 }
 
@@ -120,6 +173,8 @@ pub struct Offscreen {
 struct OffscreenState {
     /// The GPUI window the view was last placed in.
     window: Option<AnyWindowHandle>,
+    /// The GPUI view whose paint paints the texture, which draws again for a new texture.
+    painted_in: Option<gpui::EntityId>,
     /// GPUI's scale over GTK's: GTK pixels per GPUI pixel, the page's zoom.
     zoom: f64,
     /// The part of the view GPUI shows, in device pixels from the view's origin, and the texture holding it.
@@ -166,14 +221,33 @@ impl Offscreen {
         view
     }
 
+    /// macos.rs `hide` (`setHidden:`), as a hidden webview's iframe stops rendering upstream: the offscreen window is
+    /// unmapped, so WebKit takes the page as not visible (WebKitWebViewBase's unmap drops `ActivityState::IsVisible`)
+    /// and stops its animation frames and painting until `show` maps it again. A view left mapped kept painting while
+    /// its panel was hidden: a spinner in a background tab woke GTK, the upload and GPUI's frames at the display's rate.
+    /// The view gives the keyboard back first, as a hidden view always did.
+    fn hide(self: &Rc<Self>) {
+        self.release_keyboard();
+        if self.window.is_visible() {
+            self.window.hide();
+            pump::nudge_pump();
+        }
+    }
+
     /// Sizes the view to `frame` and shows its part inside `clip`, all in GPUI window coordinates; the pointer reaches
     /// the view over `hit_rects` only, never over `hole`, which the view also leaves undrawn.
     fn show(self: &Rc<Self>, window: &mut Window, frame: Bounds<Pixels>, clip: Bounds<Pixels>, hit_rects: Vec<Bounds<Pixels>>, hole: Option<Bounds<Pixels>>, cx: &mut App) {
+        // A view `hide` unmapped is mapped again: WebKit paints it anew, into `damage`.
+        if !self.window.is_visible() {
+            self.window.show();
+            pump::nudge_pump();
+        }
         let scale = window.scale_factor();
         let zoom = f64::from(scale) / f64::from(self.window.scale_factor());
         let gtk_size = |pixels: Pixels| ((f64::from(f32::from(pixels)) * zoom).round() as i32).max(1);
         let (width, height) = (gtk_size(frame.size.width), gtk_size(frame.size.height));
         if self.window.size() != (width, height) {
+            pump::nudge_pump();
             self.web.set_size_request(width, height);
             self.window.resize(width, height);
         }
@@ -186,6 +260,7 @@ impl Offscreen {
             if state.zoom != zoom {
                 state.zoom = zoom;
                 self.web.set_zoom_level(zoom);
+                pump::nudge_pump();
             }
             if state.shown != shown {
                 state.shown = shown;
@@ -198,6 +273,7 @@ impl Offscreen {
         let mut element = canvas(
             move |_, window, _| hit.iter().map(|rect| window.insert_hitbox(*rect, HitboxBehavior::BlockMouse)).collect::<Vec<Hitbox>>(),
             move |_, hitboxes, window, _| {
+                view.state.borrow_mut().painted_in = Some(window.current_view());
                 if let Some((texture, _)) = view.state.borrow().texture {
                     let shown = view.state.borrow().shown;
                     let logical = |pixels: DevicePixels| px(pixels.0 as f32 / scale);
@@ -233,9 +309,11 @@ impl Offscreen {
                 (std::mem::replace(&mut state.hovered, hovered), state.pressed)
             };
             if hovered || pressed {
-                view.send_pointer(gdk::ffi::GDK_MOTION_NOTIFY, event.position - origin, 0, event.modifiers);
+                // Only a press the view received makes a drag: a button pressed outside it and dragged over it is a hover, as
+                // X's implicit grab keeps such a move from the view.
+                view.send_pointer(gdk_pointer(Pointer::Move { held: event.pressed_button.filter(|_| pressed) }, event.modifiers), event.position - origin);
             } else if was_hovered {
-                view.send_pointer(gdk::ffi::GDK_LEAVE_NOTIFY, event.position - origin, 0, event.modifiers);
+                view.send_pointer(gdk_pointer(Pointer::Leave, event.modifiers), event.position - origin);
             }
         });
         let (view, boxes) = (self.clone(), hitboxes.clone());
@@ -246,21 +324,14 @@ impl Offscreen {
             cx.stop_propagation();
             view.take_keyboard();
             view.state.borrow_mut().pressed = true;
-            let button = gdk_button(event.button);
-            view.send_pointer(gdk::ffi::GDK_BUTTON_PRESS, event.position - origin, button, event.modifiers);
-            // GTK follows a second and a third press with its double and triple press events.
-            match event.click_count {
-                2 => view.send_pointer(gdk::ffi::GDK_DOUBLE_BUTTON_PRESS, event.position - origin, button, event.modifiers),
-                3 => view.send_pointer(gdk::ffi::GDK_TRIPLE_BUTTON_PRESS, event.position - origin, button, event.modifiers),
-                _ => {}
-            }
+            view.send_pointer(gdk_pointer(Pointer::Down { button: event.button }, event.modifiers), event.position - origin);
         });
         let view = self.clone();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, _| {
             if phase != DispatchPhase::Bubble || !std::mem::take(&mut view.state.borrow_mut().pressed) {
                 return;
             }
-            view.send_pointer(gdk::ffi::GDK_BUTTON_RELEASE, event.position - origin, gdk_button(event.button), event.modifiers);
+            view.send_pointer(gdk_pointer(Pointer::Up { button: event.button }, event.modifiers), event.position - origin);
         });
         let (view, boxes) = (self.clone(), hitboxes);
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
@@ -278,7 +349,7 @@ impl Offscreen {
     }
 
     /// Copies what GTK painted inside the shown part into the texture.
-    fn upload(&self, window: &mut Window) {
+    fn upload(&self, window: &mut Window, cx: &mut App) {
         let mut state = self.state.borrow_mut();
         let Some(damage) = state.damage.take() else { return };
         let shown = state.shown;
@@ -296,7 +367,11 @@ impl Offscreen {
                 window.remove_dynamic_texture(texture);
             }
             state.texture = window.create_dynamic_texture(shown.size, &bytes, stride).ok().map(|texture| (texture, shown.size));
-            window.refresh();
+            // The view painting the texture paints the new one; the rest of the window is as it was.
+            match state.painted_in {
+                Some(view) => cx.notify(view),
+                None => window.refresh(),
+            }
             return;
         }
         let (texture, _) = state.texture.expect("not rebuilt");
@@ -349,7 +424,8 @@ impl Offscreen {
         }
     }
 
-    fn send_pointer(&self, kind: gdk::ffi::GdkEventType, position: gpui::Point<Pixels>, button: u32, modifiers: gpui::Modifiers) {
+    fn send_pointer(&self, pointer: GdkPointer, position: gpui::Point<Pixels>) {
+        let GdkPointer { kind, button, state } = pointer;
         let Some(target) = self.web.window() else { return };
         let zoom = self.state.borrow().zoom;
         let (x, y) = (f64::from(f32::from(position.x)) * zoom, f64::from(f32::from(position.y)) * zoom);
@@ -360,7 +436,7 @@ impl Offscreen {
             match kind {
                 gdk::ffi::GDK_MOTION_NOTIFY => {
                     let motion = &mut (*event).motion;
-                    (motion.window, motion.send_event, motion.x, motion.y, motion.x_root, motion.y_root, motion.state) = (target.to_glib_full(), 1, x, y, x, y, gdk_state(modifiers));
+                    (motion.window, motion.send_event, motion.x, motion.y, motion.x_root, motion.y_root, motion.state) = (target.to_glib_full(), 1, x, y, x, y, state);
                 }
                 gdk::ffi::GDK_LEAVE_NOTIFY => {
                     let crossing = &mut (*event).crossing;
@@ -368,7 +444,7 @@ impl Offscreen {
                 }
                 _ => {
                     let press = &mut (*event).button;
-                    (press.window, press.send_event, press.x, press.y, press.x_root, press.y_root, press.button, press.state) = (target.to_glib_full(), 1, x, y, x, y, button, gdk_state(modifiers));
+                    (press.window, press.send_event, press.x, press.y, press.x_root, press.y_root, press.button, press.state) = (target.to_glib_full(), 1, x, y, x, y, button, state);
                 }
             }
             dispatch(event, false);
@@ -437,6 +513,7 @@ unsafe fn dispatch(event: *mut gdk::ffi::GdkEvent, keyboard: bool) {
         gtk::ffi::gtk_main_do_event(event);
         gdk::ffi::gdk_event_free(event);
     }
+    pump::nudge_pump();
 }
 
 fn gdk_button(button: MouseButton) -> u32 {
@@ -446,6 +523,48 @@ fn gdk_button(button: MouseButton) -> u32 {
         MouseButton::Right => 3,
         MouseButton::Navigate(gpui::NavigationDirection::Back) => 8,
         MouseButton::Navigate(gpui::NavigationDirection::Forward) => 9,
+    }
+}
+
+/// A GPUI pointer event over a view, as `listen` hands it to GTK.
+#[derive(Clone, Copy)]
+enum Pointer {
+    Move { held: Option<MouseButton> },
+    Leave,
+    Down { button: MouseButton },
+    Up { button: MouseButton },
+}
+
+/// The synthetic GDK event that hands WebKitGTK one pointer event: its type, its `button` field (presses and releases)
+/// and its `state`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GdkPointer {
+    kind: gdk::ffi::GdkEventType,
+    button: u32,
+    state: u32,
+}
+
+/// WebKitGTK reads the pressed buttons of a move from its state (WebEventFactory.cpp `pressedMouseButtons`), so a move
+/// with a button held carries that button's mask, or a drag is a hover and selects nothing; a release's state, as X
+/// reports it, still holds the button being released. A press is always a plain GDK_BUTTON_PRESS: WebKitGTK counts
+/// double and triple clicks itself (WebKitWebViewBase.cpp `ClickCounter`), and a GDK_2BUTTON_PRESS handed over outside
+/// GDK's queue would be counted again on top of the press before it.
+fn gdk_pointer(pointer: Pointer, modifiers: gpui::Modifiers) -> GdkPointer {
+    let modifiers = gdk_state(modifiers);
+    let (kind, button, held) = match pointer {
+        Pointer::Move { held } => (gdk::ffi::GDK_MOTION_NOTIFY, 0, held.map_or(0, |button| gdk_button_mask(gdk_button(button)))),
+        Pointer::Leave => (gdk::ffi::GDK_LEAVE_NOTIFY, 0, 0),
+        Pointer::Down { button } => (gdk::ffi::GDK_BUTTON_PRESS, gdk_button(button), 0),
+        Pointer::Up { button } => (gdk::ffi::GDK_BUTTON_RELEASE, gdk_button(button), gdk_button_mask(gdk_button(button))),
+    };
+    GdkPointer { kind, button, state: modifiers | held }
+}
+
+/// GDK's state mask for a held `button` (1 to 5; the navigation buttons have none).
+fn gdk_button_mask(button: u32) -> u32 {
+    match button {
+        1..=5 => gdk::ffi::GDK_BUTTON1_MASK << (button - 1),
+        _ => 0,
     }
 }
 
@@ -550,6 +669,7 @@ impl Native {
         // The page background shows until the host page paints, as the transparent iframe does upstream.
         web.set_background_color(&gdk::RGBA::new(0., 0., 0., 0.));
         load_with_http_rules(&web, &content, url);
+        pump::nudge_pump();
         Native { view: Offscreen::new(web), content, proxy }
     }
 
@@ -558,7 +678,7 @@ impl Native {
     }
 
     pub(super) fn hide(&self) {
-        self.release_keyboard();
+        self.view.hide();
     }
 
     /// WebKitGTK's editing commands in the page, as Ctrl+C runs them, for the reason macos.rs gives.
@@ -573,6 +693,7 @@ impl Native {
             _ => return,
         };
         self.view.web.execute_editing_command(command);
+        pump::nudge_pump();
     }
 
     /// Gives the view the keyboard, as a click into it does.
@@ -601,6 +722,7 @@ impl Native {
 
     pub(super) fn evaluate(&self, script: &str) {
         self.view.web.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, |_| {});
+        pump::nudge_pump();
     }
 }
 
@@ -813,7 +935,10 @@ fn is_own_connection(table: &str, client: SocketAddrV4, proxy_port: u16, uid: u3
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
 
-    use super::is_own_connection;
+    use gpui::{Modifiers, MouseButton};
+    use gtk::gdk;
+
+    use super::{GdkPointer, Pointer, gdk_pointer, is_own_connection};
 
     fn loopback(last: u8, port: u16) -> SocketAddrV4 {
         SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, last), port)
@@ -834,5 +959,21 @@ mod tests {
         let table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0200007F:A2F0 0100007F:A2F0 01 00000000:00000000 00:00000000 00000000  1001        0 123 1\n   1: 0100007F:A2F0 0200007F:A2F0 01 00000000:00000000 00:00000000 00000000  1000        0 124 1\n";
         assert!(!is_own_connection(table, loopback(2, 0xA2F0), 0xA2F0, 1000));
         assert!(is_own_connection(table, loopback(2, 0xA2F0), 0xA2F0, 1001));
+    }
+
+    /// A drag selects text only if WebKitGTK sees the button held: each move with it down carries its mask (rscode#401).
+    #[test]
+    fn a_move_with_a_button_held_carries_its_mask() {
+        let shift = Modifiers { shift: true, ..Modifiers::default() };
+        assert_eq!(gdk_pointer(Pointer::Move { held: Some(MouseButton::Left) }, Modifiers::default()), GdkPointer { kind: gdk::ffi::GDK_MOTION_NOTIFY, button: 0, state: gdk::ffi::GDK_BUTTON1_MASK });
+        assert_eq!(gdk_pointer(Pointer::Move { held: Some(MouseButton::Right) }, shift), GdkPointer { kind: gdk::ffi::GDK_MOTION_NOTIFY, button: 0, state: gdk::ffi::GDK_BUTTON3_MASK | gdk::ffi::GDK_SHIFT_MASK });
+        assert_eq!(gdk_pointer(Pointer::Move { held: None }, shift), GdkPointer { kind: gdk::ffi::GDK_MOTION_NOTIFY, button: 0, state: gdk::ffi::GDK_SHIFT_MASK });
+    }
+
+    /// As X reports a release: its state still holds the button being released.
+    #[test]
+    fn a_release_holds_the_released_button_in_its_state() {
+        assert_eq!(gdk_pointer(Pointer::Up { button: MouseButton::Left }, Modifiers::default()), GdkPointer { kind: gdk::ffi::GDK_BUTTON_RELEASE, button: 1, state: gdk::ffi::GDK_BUTTON1_MASK });
+        assert_eq!(gdk_pointer(Pointer::Up { button: MouseButton::Navigate(gpui::NavigationDirection::Back) }, Modifiers::default()), GdkPointer { kind: gdk::ffi::GDK_BUTTON_RELEASE, button: 8, state: 0 });
     }
 }

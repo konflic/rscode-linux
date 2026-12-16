@@ -69,6 +69,7 @@ impl Workbench {
         self.commands.register("workbench.action.terminal.fontZoomOut", |workbench, _, _, _| workbench.zoom_terminal_font(-1.));
         self.commands.register("workbench.action.terminal.fontZoomReset", |workbench, _, _, cx| {
             workbench.terminal_view.font_zoom.set_level(0.);
+            workbench.save_font_zoom(true, cx);
             workbench.update_setting("terminal.integrated.fontSize", json!(DEFAULT_FONT_SIZE));
             cx.notify();
             Outcome::done()

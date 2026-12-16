@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { displayVersion } from './app-files.ts';
 
 test('release number precedes an optional channel suffix', () => {
-	expect(displayVersion({ version: '1.150.0', release: 1 })).toBe('1.150.0.1');
-	expect(displayVersion({ version: '1.150.0-insider', release: 1 })).toBe('1.150.0.1-insider');
+	expect(displayVersion({ version: '1.151.0', release: 1 })).toBe('1.151.0.1');
+	expect(displayVersion({ version: '1.151.0-insider', release: 1 })).toBe('1.151.0.1-insider');
 });
 
 test('English packaging keeps default messages and language tools', () => {

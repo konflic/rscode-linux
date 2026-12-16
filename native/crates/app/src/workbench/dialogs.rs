@@ -87,13 +87,13 @@ mod tests {
     #[test]
     fn about_details_show_linux_edition_and_package_version() {
         crate::product::load(std::path::Path::new(env!("VSCODE_SRC")), false);
-        let (title, details) = about_details(Some("1.150.0.1+privacy7"));
+        let (title, details) = about_details(Some("1.151.0.1+privacy7"));
         assert_eq!(title, "RSCode (Pure Linux Edition)");
         let lines: Vec<&str> = details.lines().collect();
-        assert_eq!(lines[..3], ["Version: 1.150.0.1+privacy7", "Commit: Unknown", "Date: Unknown"]);
+        assert_eq!(lines[..3], ["Version: 1.151.0.1+privacy7", "Commit: Unknown", "Date: Unknown"]);
         assert!(lines[3].starts_with("OS: Linux "));
         let release = crate::product::get("release").as_u64().unwrap();
-        assert_eq!(about_details(None).1.lines().next().unwrap(), format!("Version: 1.150.0.{release}"));
+        assert_eq!(about_details(None).1.lines().next().unwrap(), format!("Version: 1.151.0.{release}"));
     }
 
     #[gpui::test]

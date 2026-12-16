@@ -2,6 +2,54 @@ use super::super::Workbench;
 use gpui::{FontWeight, px, size};
 use std::path::Path;
 
+#[test]
+fn terminal_grid_skips_only_blanks_without_overlays_or_styling() {
+    use super::grid::skip_blank;
+    use ghostty_vt::{Cell, Color, Flags};
+
+    let blank = Cell::default();
+    assert!(skip_blank(&blank, false, false, false));
+    assert!(!skip_blank(&blank, true, false, false), "selection");
+    assert!(!skip_blank(&blank, false, true, false), "block cursor");
+    assert!(!skip_blank(&blank, false, false, true), "find match");
+    for cell in [
+        Cell { c: 'Я', ..Cell::default() },
+        Cell { zerowidth: vec!['\u{301}'], ..Cell::default() },
+        Cell { bg: Color::Indexed(4), ..Cell::default() },
+        Cell { flags: Flags::INVERSE, ..Cell::default() },
+        Cell { flags: Flags::UNDERLINE, ..Cell::default() },
+    ] {
+        assert!(!skip_blank(&cell, false, false, false));
+    }
+}
+
+#[test]
+fn terminal_grid_tracks_original_match_indices_across_wrapped_rows() {
+    use super::grid::match_at;
+    use ghostty_vt::{Column, Line, Point};
+
+    let at = |row, col| Point::new(Line(row), Column(col));
+    let matches = [
+        at(-4, 0)..=at(-4, 5),
+        at(-2, 4)..=at(-1, 1),
+        at(-1, 2)..=at(-1, 2),
+        at(-1, 5)..=at(0, 3),
+        at(0, 5)..=at(1, 0),
+    ];
+    let mut next = 0;
+    for row in -1..=0 {
+        // Skip a wide-character spacer as the painter does.
+        for column in [0, 1, 2, 4, 5, 6] {
+            let point = at(row, column);
+            let expected = matches.iter().position(|found| found.contains(&point));
+            assert_eq!(match_at(&matches, &mut next, point), expected, "{point:?}");
+        }
+    }
+    assert_eq!(match_at(&matches, &mut next, at(2, 0)), None);
+    assert_eq!(next, matches.len());
+    assert_eq!(match_at(&[], &mut 0, at(0, 0)), None);
+}
+
 /// terminalTabsList.ts: a row 4px in from the pane's edges (modernUI padding.css) with 8px padding (tabs.css), and its label
 /// one line of text, `┌ $(terminal) zsh`, so the icon follows the prefix's space.
 #[gpui::test]
@@ -98,6 +146,45 @@ fn zoom_keys_follow_focus_and_preserve_configured_font_sizes(cx: &mut gpui::Test
     assert_eq!(levels(cx), (base, 1.));
     cx.simulate_keystrokes("ctrl--");
     assert_eq!(levels(cx), (base, 0.));
+}
+
+#[gpui::test]
+fn editor_and_terminal_zoom_survive_reopening_global_storage(cx: &mut gpui::TestAppContext) {
+    use std::sync::{Arc, Mutex};
+    use storage::Storage;
+
+    let dir = std::env::temp_dir().join(format!("rscode-zoom-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("state.vscdb");
+    let (workbench, cx) = workbench_with_terminals(1, cx);
+    let reopen = |cx: &mut gpui::VisualTestContext| {
+        cx.run_until_parked();
+        workbench.update(cx, |workbench, _| {
+            let storage = Arc::new(Mutex::new(Storage::open(&path)));
+            workbench.restore_profile_state(storage.clone(), storage);
+            (workbench.editor_zoom.level(), workbench.terminal_view.font_zoom.level())
+        })
+    };
+    assert_eq!(reopen(cx), (0., 0.));
+    workbench.update_in(cx, |workbench, window, cx| {
+        workbench.set_default_keybindings(crate::keybindings::default_keybindings(&[]));
+        workbench.set_user_keybindings(Vec::new());
+        window.focus(&workbench.terminal_view.focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-+ ctrl-+");
+    workbench.update_in(cx, |workbench, window, cx| window.focus(&workbench.editor_focus, cx));
+    cx.simulate_keystrokes("ctrl-+");
+    assert_eq!(reopen(cx), (1., 2.));
+    cx.simulate_keystrokes("ctrl-numpad0");
+    assert_eq!(reopen(cx), (0., 2.));
+    workbench.update_in(cx, |workbench, window, cx| window.focus(&workbench.terminal_view.focus, cx));
+    cx.simulate_keystrokes("ctrl-- ctrl-numpad0");
+    assert_eq!(reopen(cx), (0., 0.));
+    workbench.update(cx, |workbench, _| {
+        let storage = Arc::new(Mutex::new(Storage::in_memory()));
+        workbench.restore_profile_state(storage.clone(), storage);
+    });
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[gpui::test]

@@ -46,6 +46,10 @@ impl MainThreadWorkspace {
         self.folders = folders;
     }
 
+    pub(crate) fn contains_file(&self, path: &Path) -> bool {
+        self.folders.iter().filter_map(WorkspaceFolder::local_path).any(|folder| path.starts_with(folder))
+    }
+
     /// The folders on disk, the ones ripgrep and `workspaceContains` look in: as `search_folders`, other schemes are
     /// skipped (no extension search or file system providers serve them here).
     pub fn file_folders(&self) -> Vec<PathBuf> {
@@ -207,7 +211,7 @@ mod tests {
         }
         let rg = search::ripgrep::rg_path(&app);
         std::fs::create_dir_all(rg.parent().unwrap()).unwrap();
-        std::fs::write(&rg, format!("#!/bin/sh\npwd >> '{}'\n[ -e marker.json ] || exit 1\necho marker.json\n", log.display())).unwrap();
+        std::fs::write(&rg, format!("#!/bin/sh\npwd >> '{}'\n[ -e marker.json ] || exit 1\nprintf 'marker.json\\000'\n", log.display())).unwrap();
         std::fs::set_permissions(&rg, std::fs::Permissions::from_mode(0o755)).unwrap();
         let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), dir.join("User"), None)));
         let vfs = Uri::new("vscode-vfs", "github", &Uri::file(&vfs_root.to_string_lossy()).path, "", "").unwrap();

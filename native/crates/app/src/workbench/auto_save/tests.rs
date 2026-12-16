@@ -80,7 +80,9 @@ fn open<'a>(cx: &'a mut TestAppContext, settings_json: &str) -> (gpui::Entity<Wo
     std::fs::write(dir.join("a.txt"), "a").unwrap();
     std::fs::write(dir.join("b.txt"), "b").unwrap();
     let workspace = config::workspace::Workspace::folder(dir.clone());
-    let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), dir.join("User"), Some(workspace.clone()))));
+    // The user data, where a save leaves its local history, lives outside the workspace, as the app's does.
+    let user = dir.with_file_name(format!("{}-data", dir.file_name().unwrap().to_string_lossy())).join("User");
+    let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), user, Some(workspace.clone()))));
     let (workbench, cx) = cx.add_window_view(|window, cx| {
         let mut workbench = Workbench::new(theme, app_root.clone(), Some(workspace), Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx);
         workbench.watch_editor_focus(window, cx);

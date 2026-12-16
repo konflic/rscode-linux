@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use config::configuration::Overrides;
-use gpui::{ClipboardItem, Context, Window};
+use gpui::{AppContext, ClipboardItem, Context, Window};
 use serde_json::{Value, json};
 
 use super::Workbench;
@@ -83,7 +83,39 @@ const FOCUSED_EDITOR_COMMANDS: [(&str, EditorCommand); 3] = [
     ("editor.action.selectAll", |editor| { editor.select_all(); None }),
 ];
 
+const EDITOR_ZOOM: &str = "editor.fontZoomLevel";
+const TERMINAL_ZOOM: &str = "terminal.fontZoomLevel";
+
 impl Workbench {
+    pub(super) fn restore_font_zoom(&mut self) {
+        let storage = self.application_storage.lock().unwrap();
+        let level = |key| storage.get(key).and_then(|raw| raw.parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or_default();
+        self.editor_zoom.set_level(level(EDITOR_ZOOM));
+        self.terminal_view.font_zoom.set_level(level(TERMINAL_ZOOM));
+    }
+
+    pub(super) fn save_font_zoom(&mut self, terminal: bool, cx: &mut Context<Self>) {
+        let (key, level) = if terminal {
+            (TERMINAL_ZOOM, self.terminal_view.font_zoom.level())
+        } else {
+            (EDITOR_ZOOM, self.editor_zoom.level())
+        };
+        // SQLite writes run off the input thread. A reset must follow any queued increments.
+        let storage = self.application_storage.clone();
+        let previous = self.zoom_write.take();
+        self.zoom_write = Some(cx.background_spawn(async move {
+            if let Some(write) = previous {
+                write.await;
+            }
+            let mut storage = storage.lock().unwrap();
+            if level == 0. {
+                storage.delete(key);
+            } else {
+                storage.set(key, level.to_string());
+            }
+        }));
+    }
+
     pub(super) fn register_editor_commands(&mut self) {
         for (id, command) in EDITOR_COMMANDS {
             let edit = !id.starts_with("cursor") && id != "expandLineSelection";
@@ -250,12 +282,14 @@ impl Workbench {
         for (global, editor, level) in zooms {
             for (id, follow_focus) in [(global, true), (editor, false)] {
                 self.commands.register(id, move |workbench, _, window, cx| {
-                    let zoom = if follow_focus && workbench.terminal_view.focus.is_focused(window) {
+                    let terminal = follow_focus && workbench.terminal_view.focus.is_focused(window);
+                    let zoom = if terminal {
                         &mut workbench.terminal_view.font_zoom
                     } else {
                         &mut workbench.editor_zoom
                     };
                     if zoom.set_level(level(zoom.level())) {
+                        workbench.save_font_zoom(terminal, cx);
                         cx.notify();
                     }
                     Outcome::done()
@@ -656,7 +690,7 @@ impl Workbench {
         let moved = self.editors.active().is_some_and(|editor| editor.selections != selections_before);
         self.marked_text = None;
         let source = change.as_ref().map_or("keyboard", |change| edit_source(&change.reason));
-        self.model_content_changed(change, Cursor { moved, source, reveal: Reveal::All }, cx);
+        self.editor_content_changed(change, Cursor { moved, source, reveal: Reveal::All }, cx);
         Outcome::Ready(Ok(Value::Null))
     }
 
