@@ -10,6 +10,7 @@ use anyhow::{Context as _, bail};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global};
 
 const CURL: &str = "/usr/bin/curl";
+pub(crate) const RELEASE_REPOSITORY: &str = "konflic/rscode-linux";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {

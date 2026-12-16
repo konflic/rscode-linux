@@ -8,10 +8,7 @@ use anyhow::{Context, bail, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::Update;
-
-const RELEASE: &str = "https://api.github.com/repos/konflic/rscode/releases/latest";
-const DOWNLOADS: &str = "https://github.com/konflic/rscode/releases/download";
+use super::{RELEASE_REPOSITORY, Update};
 
 fn newer(version: &str, installed: &str) -> anyhow::Result<bool> {
     let status = Command::new("/usr/bin/dpkg").args(["--compare-versions", version, "gt", installed]).status()?;
@@ -36,13 +33,13 @@ fn candidate(release: &Value, installed: &str) -> anyhow::Result<Option<Update>>
     let hash = asset["digest"].as_str().and_then(|s| s.strip_prefix("sha256:")).context("GitHub has no SHA-256 digest for this package.")?;
     ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "Invalid package digest.");
     // Derive the entire URL from the fixed repository and constrained tag. Never follow a URL from a release description.
-    let url = format!("{DOWNLOADS}/{tag}/{file}").replace('+', "%2B");
+    let url = format!("https://github.com/{RELEASE_REPOSITORY}/releases/download/{tag}/{file}").replace('+', "%2B");
     let timestamp = release["published_at"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map_or(0, |d| d.timestamp_millis());
     Ok(Some(Update { version: tag.into(), product_version: version.into(), timestamp, url, sha256hash: hash.to_ascii_lowercase() }))
 }
 
 pub(super) fn check(installed: &str) -> anyhow::Result<Option<Update>> {
-    let (status, body) = super::fetch_feed(RELEASE)?;
+    let (status, body) = super::fetch_feed(&format!("https://api.github.com/repos/{RELEASE_REPOSITORY}/releases/latest"))?;
     match status {
         404 => Ok(None),
         200 => candidate(&serde_json::from_slice(&body)?, installed),
@@ -101,8 +98,10 @@ mod tests {
     #[test]
     fn only_a_newer_stable_deb_is_offered() {
         let current = "1.150.0.1+privacy2";
-        let update = candidate(&release(), current).unwrap().unwrap();
-        assert_eq!(update.url, format!("{DOWNLOADS}/v1.150.0.1%2Bprivacy10/rscode_1.150.0.1%2Bprivacy10_amd64.deb"));
+        let mut feed = release();
+        feed["assets"][0]["browser_download_url"] = json!("https://example.invalid/another.deb");
+        let update = candidate(&feed, current).unwrap().unwrap();
+        assert_eq!(update.url, "https://github.com/konflic/rscode-linux/releases/download/v1.150.0.1%2Bprivacy10/rscode_1.150.0.1%2Bprivacy10_amd64.deb");
         assert!(candidate(&release(), &update.product_version).unwrap().is_none());
         assert!(candidate(&release(), "1.150.0.1+privacy11").unwrap().is_none());
         for key in ["draft", "prerelease"] {

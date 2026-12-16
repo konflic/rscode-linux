@@ -10,7 +10,7 @@ use super::activity::Badge;
 use super::lifecycle::quit_all_windows;
 use crate::commands::Outcome;
 use crate::notifications::Severity;
-use crate::update::State;
+use crate::update::{RELEASE_REPOSITORY, State};
 
 impl Workbench {
     pub fn register_update_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -55,7 +55,7 @@ impl Workbench {
     }
 
     fn confirm_deb_update(update: crate::update::Update, window: &mut Window, cx: &mut Context<Self>) {
-        let message = format!("Install RSCode {} from konflic/rscode on GitHub?", update.product_version);
+        let message = format!("Install RSCode {} from {RELEASE_REPOSITORY} on GitHub?", update.product_version);
         let reply = crate::dialog::show_message_box(window, crate::dialog::InTests::Refuse, PromptLevel::Info,
             &message, Some("RSCode will verify the package and ask Ubuntu to install it. Save your work and restart the editor after installation."),
             &["Download and Install", "Cancel"], None, cx);
