@@ -222,7 +222,6 @@ impl Workbench {
             ("workbench.scm", "workbench.view.scm"),
             ("workbench.scm.history", "workbench.view.scm"),
             ("workbench.debug.welcome", "workbench.view.debug"),
-            ("workbench.view.testing", "workbench.view.testing"),
         ];
         for (view, container) in containers {
             self.commands.register(format!("{view}.focus"), move |workbench, _, window, cx| {
@@ -302,10 +301,6 @@ impl Workbench {
                 drop(self.execute_command("workbench.view.debug", Vec::new(), window, cx));
                 self.expand_pane(PaneContainer::Debug, id, cx);
             }
-            "test" => {
-                drop(self.execute_command("workbench.view.testing", Vec::new(), window, cx));
-                self.expand_pane(PaneContainer::Contributed(super::view_locations::TESTING_CONTAINER), id, cx);
-            }
             key => {
                 let Some(container) = self.tree_views.containers.iter().find(|container| container.key == key).map(|container| container.id) else { return };
                 if self.container_location(container) == Part::SideBar {
@@ -352,7 +347,6 @@ impl Workbench {
             "explorer" => (SideBarView::Explorer, PaneContainer::Explorer),
             "scm" => (SideBarView::Scm, PaneContainer::Scm),
             "debug" => (SideBarView::Debug, PaneContainer::Debug),
-            "test" => (SideBarView::Testing, PaneContainer::Contributed(super::view_locations::TESTING_CONTAINER)),
             key => match self.tree_views.containers.iter().find(|container| container.key == key) {
                 Some(container) => (SideBarView::Contributed(container.id), PaneContainer::Contributed(container.id)),
                 None => return false,

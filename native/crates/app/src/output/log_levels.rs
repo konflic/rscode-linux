@@ -26,7 +26,7 @@ impl DefaultLogLevels {
 
 /// environmentService.argvResource: `<home>/<product dataFolderName>/argv.json`.
 pub fn argv_file(home: &Path) -> PathBuf {
-    home.join(".rscode/argv.json")
+    crate::user_paths::data_dir(home).join("argv.json")
 }
 
 /// log.ts `parseLogLevel`.

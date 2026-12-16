@@ -31,6 +31,45 @@ fn settings_editor_window(cx: &mut TestAppContext) -> (gpui::Entity<Workbench>, 
     (workbench, cx)
 }
 
+#[gpui::test]
+fn clicking_font_fields_focuses_the_input_and_saves_typed_values(cx: &mut TestAppContext) {
+    let (workbench, cx) = settings_editor_window(cx);
+    for (key, text, expected) in [
+        ("editor.fontFamily", "monospace", json!("monospace")),
+        ("editor.fontSize", "19.5", json!(19.5)),
+        ("terminal.integrated.fontFamily", "monospace", json!("monospace")),
+        ("terminal.integrated.fontSize", "17", json!(17.0)),
+    ] {
+        workbench.update_in(cx, |workbench, window, cx| workbench.focus_settings_search(true, window, cx));
+        cx.simulate_input(key);
+        cx.executor().advance_clock(SEARCH_DELAY);
+        cx.run_until_parked();
+        let input = cx.debug_bounds(format!("setting-text-{key}").leak()).unwrap_or_else(|| panic!("missing {key}"));
+        cx.simulate_click(input.center(), gpui::Modifiers::none());
+        assert!(workbench.update_in(cx, |workbench, window, _| workbench.settings_editor.value_focus.is_focused(window)), "{key}");
+        cx.simulate_input(text);
+        cx.executor().advance_clock(SLOW_UPDATE_DELAY);
+        cx.run_until_parked();
+        assert_eq!(workbench.read_with(cx, |workbench, _| workbench.setting(key)), expected, "{key}");
+    }
+    workbench.update(cx, |workbench, _| {
+        assert_eq!(workbench.active_editor_font_size(), 19.5);
+        assert_eq!(workbench.terminal_font_size(), 17.);
+    });
+}
+
+#[gpui::test]
+fn popup_transparency_requires_opt_in_and_respects_reduced_transparency(cx: &mut TestAppContext) {
+    let (workbench, cx) = settings_editor_window(cx);
+    workbench.update(cx, |workbench, _| {
+        assert!(!workbench.frosted_glass_enabled());
+        workbench.update_user_setting("workbench.modernUIFrostedGlass", json!(true));
+        assert!(workbench.frosted_glass_enabled());
+        workbench.update_user_setting("workbench.reduceTransparency", json!("on"));
+        assert!(!workbench.frosted_glass_enabled());
+    });
+}
+
 /// listView.ts measures a dynamic row with `offsetHeight`: the next row starts a whole pixel count below.
 #[gpui::test]
 fn rows_advance_by_their_rounded_heights(cx: &mut TestAppContext) {

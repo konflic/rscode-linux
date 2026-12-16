@@ -341,7 +341,7 @@ impl Stores {
         let overrides = config::configuration::Overrides::default();
         let stores = configuration.inspect(SETTING, &overrides);
         let service_url = configuration.inspect(SERVICE_URL_SETTING, &overrides);
-        let user_service_url = service_url.user_local.value.as_ref().or(service_url.application.value.as_ref());
+        let user_service_url = service_url.user_local.value.as_ref();
         let service_url = match (service_url.policy_value.as_ref().and_then(Value::as_str), user_service_url.and_then(Value::as_str)) {
             (Some(url), _) if !url.trim().is_empty() => Some((url, true)),
             (_, Some(url)) if !url.trim().is_empty() => Some((url, false)),
@@ -349,7 +349,7 @@ impl Stores {
         };
         let settings = StoreSettings {
             product: stores.default_value.as_ref(),
-            user: stores.user_local.value.as_ref().or(stores.application.value.as_ref()),
+            user: stores.user_local.value.as_ref(),
             policy: stores.policy_value.as_ref(),
             service_url,
         };

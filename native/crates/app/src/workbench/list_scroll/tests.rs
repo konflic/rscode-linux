@@ -220,7 +220,6 @@ fn the_panels_draw_their_bodies_in_a_scrollable(cx: &mut TestAppContext) {
     let views = [
         ("workbench.panel.markers.view.focus", "problems-tree"),
         ("workbench.debug.action.toggleRepl", "repl-tree"),
-        ("workbench.view.testing", "testing-tree"),
         ("notifications.showList", "notifications-center-list"),
     ];
     for (command, id) in views {

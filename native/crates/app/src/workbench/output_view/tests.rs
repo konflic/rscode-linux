@@ -248,9 +248,8 @@ fn toggle_output_opens_and_closes_the_view(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The Debug Console is a panel view beside Output; the Test Results tab waits for results (`hideIfEmpty`).
 #[gpui::test]
-fn the_debug_console_and_test_results_are_panel_views(cx: &mut TestAppContext) {
+fn the_debug_console_opens_in_the_panel(cx: &mut TestAppContext) {
     let (workbench, cx, _receiver, dir) = open(cx);
     run(&workbench, cx, "workbench.debug.action.toggleRepl");
     let (console_shown, editors) = workbench.read_with(cx, |workbench, _| (workbench.debug_console_visible(), workbench.editors.editors.len()));
@@ -259,8 +258,6 @@ fn the_debug_console_and_test_results_are_panel_views(cx: &mut TestAppContext) {
         workbench.read_with(cx, |workbench, _| workbench.part_tabs(super::super::layout::Part::Panel).iter().map(|view| view.title).collect::<Vec<_>>())
     };
     assert_eq!(tabs(&workbench, cx), ["Problems", "Output", "Debug Console", "Terminal"]);
-    workbench.update(cx, |workbench, _| workbench.testing.results.push(crate::testing::TestResult::new("r1".into(), json!({}))));
-    assert_eq!(tabs(&workbench, cx), ["Problems", "Output", "Debug Console", "Test Results", "Terminal"]);
     run(&workbench, cx, "workbench.actions.view.toggleProblems");
     assert!(workbench.read_with(cx, |workbench, _| workbench.panel_view_visible(super::super::problems_view::MARKERS_CONTAINER_ID)));
     run(&workbench, cx, "workbench.actions.view.toggleProblems");

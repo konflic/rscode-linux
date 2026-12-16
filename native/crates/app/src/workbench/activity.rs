@@ -36,15 +36,12 @@ fn progress_icon_path() -> &'static str {
 pub(super) enum Badge {
     Number(u64),
     Progress,
-    /// `IconBadge`: a codicon id, `~spin` turning it.
-    Icon(&'static str),
 }
 
 /// What an activity bar item's badge shows.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum BadgeContent {
     Progress,
-    Icon(&'static str),
     Text(String),
 }
 
@@ -76,14 +73,10 @@ pub(super) struct Activities {
     bars: HashMap<u64, ScopedProgress>,
 }
 
-/// compositeBarActions.ts `getVisibleBadges` and `updateActivity`: progress wins over icons, icons over numbers (the
-/// first icon shows); numbers add up and show as `1K`, `1K+` past 999. `None` shows no badge.
+/// Progress wins over numbers. Counts above 999 are shown in thousands.
 pub(super) fn visible_badge(badges: &[Badge]) -> Option<BadgeContent> {
     if badges.contains(&Badge::Progress) {
         return Some(BadgeContent::Progress);
-    }
-    if let Some(icon) = badges.iter().find_map(|badge| if let Badge::Icon(icon) = badge { Some(*icon) } else { None }) {
-        return Some(BadgeContent::Icon(icon));
     }
     let total: u64 = badges.iter().map(|badge| if let Badge::Number(number) = badge { *number } else { 0 }).sum();
     if total == 0 {
@@ -97,12 +90,10 @@ pub(super) fn visible_badge(badges: &[Badge]) -> Option<BadgeContent> {
     Some(BadgeContent::Text(if thousands > floor { format!("{floor}K+") } else { format!("{floor}K") }))
 }
 
-/// compositeBarActions.ts `getVisibleBadges` for the title: the progress badges, else the icon badges and the number
-/// badges they hide, else the number badges; those with a description.
+/// The title describes progress while it is visible, otherwise the individual counts.
 fn visible_badge_descriptions(activities: Vec<(Badge, String)>) -> Vec<String> {
     let progress = activities.iter().any(|(badge, _)| *badge == Badge::Progress);
-    let (icons, rest): (Vec<_>, Vec<_>) = activities.into_iter().filter(|(badge, _)| progress == (*badge == Badge::Progress)).partition(|(badge, _)| matches!(badge, Badge::Icon(_)));
-    icons.into_iter().chain(rest).map(|(_, description)| description).filter(|description| !description.is_empty()).collect()
+    activities.into_iter().filter(|(badge, _)| progress == (*badge == Badge::Progress)).map(|(_, description)| description).filter(|description| !description.is_empty()).collect()
 }
 
 impl Workbench {
@@ -118,7 +109,6 @@ impl Workbench {
             "explorer" => "workbench.view.explorer".into(),
             "scm" => "workbench.view.scm".into(),
             "debug" => "workbench.view.debug".into(),
-            "test" => "workbench.view.testing".into(),
             key => self.tree_views.containers.iter().find(|container| container.key == key)?.id.to_owned(),
         })
     }
@@ -128,11 +118,15 @@ impl Workbench {
         self.container_activities(container, false).into_iter().map(|(badge, _)| badge).collect()
     }
 
+    pub(super) fn container_has_progress(&self, container: &str) -> bool {
+        self.activities.progress.values().any(|progress| progress.container == container && progress.shown.is_some())
+    }
+
     /// The container's badges with their `getDescription`, made only when `describe` is set and the badge shows.
     fn container_activities(&self, container: &str, describe: bool) -> Vec<(Badge, String)> {
         let number = |count: u64, description: &dyn Fn(u64) -> String| (Badge::Number(count), if describe && count > 0 { description(count) } else { String::new() });
         let mut badges = Vec::new();
-        if self.activities.progress.values().any(|progress| progress.container == container && progress.shown.is_some()) {
+        if self.container_has_progress(container) {
             // progressService.ts `showOnActivityBar`: `new ProgressBadge(() => '')`.
             badges.push((Badge::Progress, String::new()));
         }
@@ -154,15 +148,6 @@ impl Workbench {
                 let (count, description) = self.extensions_badge().unwrap_or_default();
                 badges.push(number(count as u64, &|_| description.clone()));
             }
-            "workbench.view.testing" => badges.extend(self.testing_badge().map(|badge| {
-                let description = match (&badge, describe) {
-                    (_, false) => String::new(),
-                    (Badge::Number(count), true) => self.testing_badge_description(*count),
-                    (Badge::Icon("loading~spin"), true) => "Tests are running".into(),
-                    (_, true) => "Tests are being watched for changes".into(),
-                };
-                (badge, description)
-            })),
             // debugService.ts `onDidChangeCallStack`: the Call Stack's container counts the sessions without a parent.
             "workbench.view.debug" => {
                 let sessions = self.debug.sessions.iter().filter(|session| session.parent.is_none()).count() as u64;
@@ -174,7 +159,7 @@ impl Workbench {
     }
 
     /// compositeBarActions.ts `computeTitle`: the name with its keybinding, then " - " and the description of each
-    /// visible badge; an icon badge keeps the descriptions of the number badges it hides.
+    /// visible badge.
     pub(super) fn composite_hover(&self, title: &'static str, container: &'static str, options: super::hover::HoverOptions) -> impl IntoElement {
         self.hover_target(container, super::hover::HoverContent::Composite { title, container }, options)
     }
@@ -222,9 +207,6 @@ impl Workbench {
                 badge.min_w(px(size)).px(px(padding)).text_size(px(font)).font_weight(gpui::FontWeight::SEMIBOLD).line_height(px(size)).child(text)
             }
             BadgeContent::Progress => badge.w(px(size)).child(progress_badge_icon(foreground)),
-            // activityaction.css `.codicon.badge-content` uses 13px. paneCompositePart.css `.badge.compact.icon-badge`
-            // uses `codiconFontSize.compact` from baseSizes.ts (12px).
-            BadgeContent::Icon(icon) => badge.w(px(size)).child(self.badge_icon(icon, if compact { 12. } else { 13. }, foreground)),
         }
     }
 
@@ -348,18 +330,14 @@ mod tests {
     #[test]
     fn progress_wins_and_numbers_add_up() {
         assert_eq!(visible_badge(&[Badge::Number(2), Badge::Progress]), Some(BadgeContent::Progress));
-        assert_eq!(visible_badge(&[Badge::Number(2), Badge::Icon("loading~spin")]), Some(BadgeContent::Icon("loading~spin")));
         assert_eq!(visible_badge(&[Badge::Number(2), Badge::Number(3)]), Some(BadgeContent::Text("5".into())));
         assert_eq!(visible_badge(&[Badge::Number(0)]), None);
         assert_eq!(visible_badge(&[]), None);
     }
 
-    /// compositeBarActions.ts `computeTitle` in 1.148: an icon badge keeps the counts of the number badges it hides.
     #[test]
-    fn the_title_keeps_the_number_badges_an_icon_badge_hides() {
+    fn the_title_describes_only_visible_badges() {
         let badge = |badge: Badge, description: &str| (badge, description.to_string());
-        let icon_and_number = vec![badge(Badge::Number(2), "2 failed tests"), badge(Badge::Icon("eye"), "Tests are being watched for changes"), badge(Badge::Number(0), "")];
-        assert_eq!(visible_badge_descriptions(icon_and_number), ["Tests are being watched for changes", "2 failed tests"]);
         assert_eq!(visible_badge_descriptions(vec![badge(Badge::Number(2), "2 pending changes"), badge(Badge::Progress, "")]), Vec::<String>::new());
         assert_eq!(visible_badge_descriptions(vec![badge(Badge::Number(2), "2 pending changes"), badge(Badge::Number(1), "1 unsaved file")]), ["2 pending changes", "1 unsaved file"]);
     }

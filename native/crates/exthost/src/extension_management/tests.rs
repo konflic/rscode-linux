@@ -23,7 +23,7 @@ impl Fixture {
         file
     }
 
-    fn profile_ids(&self) -> Vec<(String, String)> {
+    fn installed_ids(&self) -> Vec<(String, String)> {
         let entries: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(self.extensions.folder.join("extensions.json")).unwrap()).unwrap();
         entries.iter().map(|entry| (entry_id(entry).to_owned(), entry["relativeLocation"].as_str().unwrap().to_owned())).collect()
     }
@@ -36,15 +36,15 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn installs_a_vsix_into_the_profile() {
+fn installs_a_vsix_into_the_index() {
     let fixture = Fixture::new("install");
     let installed = fixture.extensions.install_vsix(&fixture.vsix("1.0.0", "^1.80.0")).unwrap();
     assert_eq!(installed.id, "Port.Sample");
     assert_eq!(installed.location, fixture.extensions.folder.join("port.sample-1.0.0"));
     assert!(installed.location.join("main.js").is_file());
     assert_eq!(installed.description["isBuiltin"], json!(false));
-    assert_eq!(fixture.profile_ids(), [("port.sample".to_owned(), "port.sample-1.0.0".to_owned())]);
-    let metadata = &fixture.extensions.profile().unwrap()[0]["metadata"];
+    assert_eq!(fixture.installed_ids(), [("port.sample".to_owned(), "port.sample-1.0.0".to_owned())]);
+    let metadata = &fixture.extensions.read_entries().unwrap()[0]["metadata"];
     assert_eq!(metadata["source"], json!("vsix"));
     let scanned = fixture.extensions.scan().unwrap();
     assert_eq!(scanned.iter().map(|extension| extension.id.as_str()).collect::<Vec<_>>(), ["Port.Sample"]);
@@ -62,7 +62,7 @@ fn installs_another_editors_extension_folder_without_its_metadata() {
     assert_eq!(installed.location, fixture.extensions.folder.join("port.sample-1.0.0"));
     assert!(installed.location.join("out/main.js").is_file());
     assert_eq!(installed.description["uuid"], Value::Null);
-    assert_eq!(fixture.profile_ids(), [("port.sample".to_owned(), "port.sample-1.0.0".to_owned())]);
+    assert_eq!(fixture.installed_ids(), [("port.sample".to_owned(), "port.sample-1.0.0".to_owned())]);
     assert!(folder.join("package.json").is_file(), "the source folder stays");
 }
 
@@ -105,7 +105,7 @@ fn an_update_marks_the_old_version_for_removal() {
     let fixture = Fixture::new("update");
     fixture.extensions.install_vsix(&fixture.vsix("1.0.0", "^1.80.0")).unwrap();
     fixture.extensions.install_vsix(&fixture.vsix("1.1.0", "^1.80.0")).unwrap();
-    assert_eq!(fixture.profile_ids(), [("port.sample".to_owned(), "port.sample-1.1.0".to_owned())]);
+    assert_eq!(fixture.installed_ids(), [("port.sample".to_owned(), "port.sample-1.1.0".to_owned())]);
     assert_eq!(fixture.extensions.removed().unwrap(), json!({ "port.sample-1.0.0": true }).as_object().unwrap().clone());
     fixture.extensions.clean_up().unwrap();
     assert!(!fixture.extensions.folder.join("port.sample-1.0.0").exists());
@@ -129,75 +129,24 @@ fn uninstall_and_reinstall() {
 }
 
 #[test]
-fn initializes_the_profile_from_the_folder() {
+fn initializes_the_index_from_the_folder() {
     let fixture = Fixture::new("initialize");
     let folder = fixture.extensions.folder.join("port.other-2.0.0");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("package.json"), r#"{"name":"other","publisher":"port","version":"2.0.0","engines":{"vscode":"^1.0.0"}}"#).unwrap();
     assert_eq!(fixture.extensions.scan().unwrap()[0].id, "port.other");
-    assert_eq!(fixture.profile_ids(), [("port.other".to_owned(), "port.other-2.0.0".to_owned())]);
+    assert_eq!(fixture.installed_ids(), [("port.other".to_owned(), "port.other-2.0.0".to_owned())]);
 }
 
 #[test]
-fn another_profile_starts_empty_and_keeps_a_folder_in_use() {
-    let fixture = Fixture::new("profiles");
-    fixture.extensions.install_vsix(&fixture.vsix("1.0.0", "^1.80.0")).unwrap();
-    let profiles_home = fixture.root.join("User/profiles");
-    let other = UserExtensions { extensions_file: profiles_home.join("p1/extensions.json"), profiles_home: Some(profiles_home.clone()), ..UserExtensions::new(fixture.extensions.folder.clone(), "1.147.0") };
-    assert!(other.scan().unwrap().is_empty());
-    other.install_vsix(&fixture.vsix("1.0.0", "^1.80.0")).unwrap();
-    assert_eq!(other.scan().unwrap().len(), 1);
-    let default = UserExtensions { profiles_home: Some(profiles_home), ..UserExtensions::new(fixture.extensions.folder.clone(), "1.147.0") };
-    default.uninstall("port.sample").unwrap();
-    assert!(default.removed().unwrap().is_empty(), "the other profile still lists the folder");
-    other.uninstall("port.sample").unwrap();
-    assert_eq!(other.removed().unwrap().len(), 1);
-}
-
-/// extensionsScannerService.ts `scanExtensionsFromProfile` and abstractExtensionManagementService.ts
-/// `toggleApplicationScope`: an application scoped extension of the default profile is in every profile.
-#[test]
-fn an_application_scoped_extension_is_in_every_profile() {
-    let fixture = Fixture::new("application-scope");
-    let profiles_home = fixture.root.join("User/profiles");
-    let other = UserExtensions { extensions_file: profiles_home.join("p1/extensions.json"), profiles_home: Some(profiles_home.clone()), ..UserExtensions::new(fixture.extensions.folder.clone(), "1.147.0") };
-    std::fs::create_dir_all(&fixture.extensions.folder).unwrap();
-    assert!(fixture.extensions.scan().unwrap().is_empty());
-    other.install_vsix(&fixture.vsix("1.0.0", "^1.80.0")).unwrap();
-    assert!(fixture.extensions.scan().unwrap().is_empty());
-
-    other.toggle_application_scope("port.sample").unwrap();
-    let scoped = fixture.extensions.scan().unwrap();
-    assert_eq!(scoped.iter().map(|extension| (extension.id.as_str(), &extension.description["isApplicationScoped"])).collect::<Vec<_>>(), [("Port.Sample", &json!(true))]);
-    assert_eq!(other.scan().unwrap()[0].description["isApplicationScoped"], json!(true), "the default profile's copy wins");
-    let third = UserExtensions { extensions_file: profiles_home.join("p2/extensions.json"), ..other.clone_for_profile() };
-    assert_eq!(third.scan().unwrap().len(), 1);
-
-    other.toggle_application_scope("port.sample").unwrap();
-    assert!(third.scan().unwrap().is_empty());
-    assert_eq!(other.scan().unwrap()[0].description["isApplicationScoped"], json!(false));
-    assert_eq!(fixture.extensions.scan().unwrap()[0].description["isApplicationScoped"], json!(false), "the default profile keeps it, unscoped");
-
-    fixture.extensions.toggle_application_scope("port.sample").unwrap();
-    assert_eq!(third.scan().unwrap().len(), 1);
-    third.uninstall("port.sample").unwrap();
-    assert!(fixture.extensions.scan().unwrap().is_empty());
-    assert!(third.scan().unwrap().is_empty());
-}
-
-/// abstractExtensionManagementService.ts `installExtensions`: a language pack installs into the default profile.
-#[test]
-fn a_language_pack_installs_for_every_profile() {
+fn a_language_pack_is_application_scoped() {
     let fixture = Fixture::new("language-pack");
     let manifest = json!({ "name": "pack", "publisher": "Port", "version": "1.0.0", "engines": { "vscode": "^1.80.0" }, "contributes": { "localizations": [{ "languageId": "de" }] } }).to_string();
     let vsix = fixture.root.join("pack.vsix");
     std::fs::write(&vsix, write_stored(&[("extension/package.json", manifest.as_bytes())])).unwrap();
-    let profiles_home = fixture.root.join("User/profiles");
-    let other = UserExtensions { extensions_file: profiles_home.join("p1/extensions.json"), profiles_home: Some(profiles_home), ..UserExtensions::new(fixture.extensions.folder.clone(), "1.147.0") };
-    other.install_vsix(&vsix).unwrap();
-    assert_eq!(fixture.profile_ids(), [("port.pack".to_owned(), "port.pack-1.0.0".to_owned())]);
+    fixture.extensions.install_vsix(&vsix).unwrap();
+    assert_eq!(fixture.installed_ids(), [("port.pack".to_owned(), "port.pack-1.0.0".to_owned())]);
     assert_eq!(fixture.extensions.scan().unwrap()[0].description["isApplicationScoped"], json!(true));
-    assert!(other.profile().unwrap().is_empty());
 }
 
 #[test]

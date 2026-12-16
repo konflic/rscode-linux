@@ -538,14 +538,15 @@ impl Workbench {
             .collect()
     }
 
-    /// A click on a row (listWidget.ts `MouseController`): Cmd toggles the row in the selection, Shift selects the
+    /// A click on a row (listWidget.ts `MouseController`): Ctrl toggles the row in the selection, Shift selects the
     /// range from the anchor, a plain click selects and opens it.
     fn click_timeline_row(&mut self, handle: &str, modifiers: Modifiers, click_count: usize, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.timeline.focus.clone(), cx);
+        let toggle = self.list_click_mode().multi_select(modifiers);
         let view = &mut self.timeline;
         view.focused = Some(handle.to_string());
         cx.notify();
-        if modifiers.platform {
+        if toggle {
             match view.selected.iter().position(|selected| selected == handle) {
                 Some(index) => drop(view.selected.remove(index)),
                 None => view.selected.push(handle.to_string()),
@@ -572,7 +573,7 @@ impl Workbench {
 
     /// The tree's keys (listWidget.ts `KeyboardController`, listCommands.ts and the type navigation): arrows, Home,
     /// End and the page keys move the focus and the selection (Shift extends it), Enter opens, Escape clears the
-    /// selection, Cmd+A selects every row, a letter focuses the next row whose label starts with what was typed.
+    /// selection, Ctrl+A selects every row, a letter focuses the next row whose label starts with what was typed.
     fn timeline_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
@@ -611,7 +612,7 @@ impl Workbench {
                 self.timeline.selected.clear();
                 return cx.notify();
             }
-            "a" if modifiers.platform => {
+            "a" if modifiers == Modifiers::control() => {
                 cx.stop_propagation();
                 self.timeline.selected = handles;
                 return cx.notify();

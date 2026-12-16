@@ -27,12 +27,12 @@ fn links_never_grow_when_typing_at_their_edges() {
 
 #[test]
 fn the_hover_message_names_the_gesture() {
-    assert_eq!(hover_message(&json!({ "url": "https://a.b/c d" }), "cmd + click"), json!({ "value": "[Follow link](https://a.b/c%20d) (cmd + click)", "isTrusted": true }));
-    assert_eq!(hover_message(&json!({ "url": "command:foo.bar?1" }), "cmd + click"), json!({ "value": "[Execute command](command:foo.bar?1 \"Execute command foo.bar\") (cmd + click)", "isTrusted": true }));
-    assert_eq!(hover_message(&json!({ "tooltip": "Open [x]" }), "option + click"), json!({ "value": "Open&nbsp;\\[x\\]&nbsp;\\(option&nbsp;\\+&nbsp;click\\)" }));
+    assert_eq!(hover_message(&json!({ "url": "https://a.b/c d" }), "Ctrl + click"), json!({ "value": "[Follow link](https://a.b/c%20d) (Ctrl + click)", "isTrusted": true }));
+    assert_eq!(hover_message(&json!({ "url": "command:foo.bar?1" }), "Ctrl + click"), json!({ "value": "[Execute command](command:foo.bar?1 \"Execute command foo.bar\") (Ctrl + click)", "isTrusted": true }));
+    assert_eq!(hover_message(&json!({ "tooltip": "Open [x]" }), "Alt + click"), json!({ "value": "Open&nbsp;\\[x\\]&nbsp;\\(Alt&nbsp;\\+&nbsp;click\\)" }));
     // A url cannot close the trusted link and open a command link of its own.
-    let injected = hover_message(&json!({ "url": "https://a.b/(x)[y](command:z)" }), "cmd + click");
-    assert_eq!(injected["value"], json!("[Follow link](https://a.b/\\(x\\)[y]\\(command:z\\)) (cmd + click)"));
+    let injected = hover_message(&json!({ "url": "https://a.b/(x)[y](command:z)" }), "Ctrl + click");
+    assert_eq!(injected["value"], json!("[Follow link](https://a.b/\\(x\\)[y]\\(command:z\\)) (Ctrl + click)"));
 }
 
 /// links.ts `openLinkOccurrence` opens with `fromWorkspace`: in a trusted workspace a web link opens without the
@@ -54,6 +54,12 @@ fn an_editor_link_opens_without_the_domain_prompt_in_a_trusted_workspace(cx: &mu
     cx.run_until_parked();
     assert!(workbench.read_with(cx, |workbench, _| workbench.workspace_trust.is_trusted()));
     assert_eq!(workbench.read_with(cx, |workbench, _| workbench.links.list.len()), 1);
+    workbench.update_in(cx, |workbench, window, cx| {
+        assert!(!workbench.links_mouse_up(0, 8., Modifiers::command(), false, window, cx));
+        assert!(workbench.links_mouse_up(0, 8., Modifiers::control(), false, window, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/a"));
     workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("editor.action.openLink", vec![], window, cx)));
     cx.run_until_parked();
     assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/a"));

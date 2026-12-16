@@ -132,8 +132,8 @@ impl Workbench {
         }
         let mut input = QuickInput::new(0, Kind::QuickPick);
         input.placeholder = Some(match kind {
-            RecentKind::Command => "Select a command to run (hold Option-key to edit the command)".into(),
-            RecentKind::Cwd => "Select a directory to go to (hold Option-key to edit the command)".into(),
+            RecentKind::Command => "Select a command to run (hold Alt to edit the command)".into(),
+            RecentKind::Cwd => "Select a directory to go to (hold Alt to edit the command)".into(),
         });
         input.sort_by_label = false;
         input.match_on_label_contiguous = !fuzzy;

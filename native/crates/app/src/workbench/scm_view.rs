@@ -1136,8 +1136,10 @@ impl Workbench {
     fn scm_input_row(&self, provider: &Provider, level: usize, window: &Window, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let editing = self.scm.focused == Some(provider.handle);
         let focused = editing && self.scm.input_focus.is_focused(window);
-        // scmViewPane.ts `getPlaceholderValue`: `{0}` is the Cmd+Enter label, the provider's placeholder else "Message ({0} to commit)".
-        let placeholder = provider.input.placeholder.replace("{0}", "\u{2318}Enter");
+        // Resolve the shortcut in the provider's "Message ({0} to commit)" placeholder.
+        let shortcut = self.keybindings.resolver.lookup_primary_keybinding("scm.acceptInput", &self.context_keys)
+            .map(|item| crate::keybindings::label(&item.keybinding)).unwrap_or_default();
+        let placeholder = provider.input.placeholder.replace("{0}", &shortcut);
         let border = match (focused, &provider.input.validation) {
             (_, Some((_, 0))) => self.theme.color("inputValidation.errorBorder"),
             (_, Some((_, 1))) => self.theme.color("inputValidation.warningBorder"),

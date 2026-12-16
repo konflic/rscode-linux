@@ -109,7 +109,6 @@ impl Workbench {
             return self.codicon_svg(icon);
         }
         match self.compact_activity_view(container) {
-            SideBarView::Testing => self.codicon_svg("beaker"),
             SideBarView::Contributed(id) => match &self.tree_views.containers.iter().find(|contributed| contributed.id == id).expect("a contributed container").icon {
                 ContainerIcon::Codicon(name) => self.codicon_svg(name),
                 ContainerIcon::File(path) => path.to_string_lossy().into_owned().into(),
@@ -132,7 +131,6 @@ impl Workbench {
             return view.expect("a built-in container opens a view");
         }
         match container {
-            "workbench.view.testing" => SideBarView::Testing,
             id if self.tree_views.containers.iter().any(|contributed| contributed.id == id) => SideBarView::Contributed(id),
             id => SideBarView::Generated(id),
         }
@@ -146,7 +144,6 @@ impl Workbench {
             return self.styled_icon(icon, 36., 16., style);
         }
         match self.compact_activity_view(container) {
-            SideBarView::Testing => self.styled_icon("beaker", 36., 16., style),
             SideBarView::Contributed(id) => match &self.tree_views.containers.iter().find(|contributed| contributed.id == id).expect("a contributed container").icon {
                 ContainerIcon::Codicon(name) => self.styled_icon(name, 36., 16., style),
                 ContainerIcon::File(path) => div().debug_selector(move || format!("uri-icon-{id}")).size(px(36.)).flex_none().flex().items_center().justify_center().child(style(svg().external_path(path.to_string_lossy().into_owned()).size(px(16.)))),

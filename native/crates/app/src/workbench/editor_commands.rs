@@ -242,18 +242,25 @@ impl Workbench {
             Outcome::done()
         });
         self.commands.register("editor.action.insertFinalNewLine", |workbench, _, _, cx| workbench.run_on_active_editor(OpenEditor::insert_final_new_line, cx));
-        let zooms: [(&str, fn(f32) -> f32); 3] = [
-            ("editor.action.fontZoomIn", |level| level + 1.),
-            ("editor.action.fontZoomOut", |level| level - 1.),
-            ("editor.action.fontZoomReset", |_| 0.),
+        let zooms: [(&str, &str, fn(f32) -> f32); 3] = [
+            ("workbench.action.zoomIn", "editor.action.fontZoomIn", |level| level + 1.),
+            ("workbench.action.zoomOut", "editor.action.fontZoomOut", |level| level - 1.),
+            ("workbench.action.zoomReset", "editor.action.fontZoomReset", |_| 0.),
         ];
-        for (id, level) in zooms {
-            self.commands.register(id, move |workbench, _, _, cx| {
-                if workbench.editor_zoom.set_level(level(workbench.editor_zoom.level())) {
-                    cx.notify();
-                }
-                Outcome::done()
-            });
+        for (global, editor, level) in zooms {
+            for (id, follow_focus) in [(global, true), (editor, false)] {
+                self.commands.register(id, move |workbench, _, window, cx| {
+                    let zoom = if follow_focus && workbench.terminal_view.focus.is_focused(window) {
+                        &mut workbench.terminal_view.font_zoom
+                    } else {
+                        &mut workbench.editor_zoom
+                    };
+                    if zoom.set_level(level(zoom.level())) {
+                        cx.notify();
+                    }
+                    Outcome::done()
+                });
+            }
         }
         self.commands.register("editor.action.toggleRenderWhitespace", |workbench, _, _, cx| {
             let next = if workbench.setting("editor.renderWhitespace") == "none" { "all" } else { "none" };

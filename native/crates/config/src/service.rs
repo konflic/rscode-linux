@@ -14,7 +14,7 @@ use crate::json::{self, ParseOptions, Segment};
 use crate::json_edit::{FormattingOptions, set_property};
 use crate::policy::{PolicyValues, policy_model};
 use crate::model::{Change, ConfigurationModel, ParseFilter, compare, is_override_key, key_from_override_identifiers, merge_changes, parse_content, parse_raw, to_values_tree};
-use crate::registry::{APPLICATION_SCOPES, FOLDER_SCOPES, PROFILE_SCOPES, Registry, Scope, WORKSPACE_SCOPES};
+use crate::registry::{APPLICATION_SCOPES, FOLDER_SCOPES, Registry, Scope, WORKSPACE_SCOPES};
 use crate::workspace::Workspace;
 
 /// `ConfigurationTarget` of platform/configuration/common/configuration.ts.
@@ -54,42 +54,33 @@ enum Editable {
     WorkspaceFolder,
 }
 
-/// Port decision, not upstream: a folder's configuration is read from each, the later winning per key. `.vsrustium`
-/// is the folder of the port's name before RSCode.
-pub const FOLDER_CONFIG_DIRS: [&str; 3] = [".vscode", ".vsrustium", ".rscode"];
+const FOLDER_CONFIG_FILES: [&str; 4] = ["settings.json", "tasks.json", "launch.json", "mcp.json"];
 
-/// Where UI writes a folder's configuration: `.rscode` when that folder exists, else `.vsrustium`, else `.vscode`.
 pub fn folder_config_dir(folder: &Path) -> PathBuf {
-    [".rscode", ".vsrustium"].map(|dir| folder.join(dir)).into_iter().find(|dir| dir.is_dir()).unwrap_or_else(|| folder.join(".vscode"))
+    folder.join(".vscode")
 }
 
 /// `TASKS_DEFAULT`: what configurationEditing.ts writes into a new tasks.json before editing it.
 const TASKS_DEFAULT: &str = "{\n\t\"version\": \"2.0.0\",\n\t\"tasks\": []\n}";
 
-/// `APPLY_ALL_PROFILES_SETTING`: the settings a profile with its own settings reads from the default profile.
-pub const APPLY_ALL_PROFILES_SETTING: &str = "workbench.settings.applyToAllProfiles";
-
-/// The current profile's user files (`userDataProfileService.currentProfile`). `default_settings` is the default
-/// profile's settings.json when the profile keeps its own settings, read as `ApplicationConfiguration`.
+/// Shared user files in the application data directory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UserFiles {
     pub settings: PathBuf,
     pub tasks: PathBuf,
     pub mcp: PathBuf,
-    pub default_settings: Option<PathBuf>,
 }
 
 impl UserFiles {
-    /// The default profile's files in `<user data>/User`.
-    pub fn default_profile(user_home: &Path) -> UserFiles {
-        UserFiles { settings: user_home.join("settings.json"), tasks: user_home.join("tasks.json"), mcp: user_home.join("mcp.json"), default_settings: None }
+    pub fn new(user_home: &Path) -> UserFiles {
+        UserFiles { settings: user_home.join("settings.json"), tasks: user_home.join("tasks.json"), mcp: user_home.join("mcp.json") }
     }
 }
 
 pub struct Settings {
     pub registry: Registry,
     pub configuration: Configuration,
-    /// `<user data>/User`, the default profile's home.
+    /// `<user data>/User`, shared by all windows.
     user_home: PathBuf,
     user_files: UserFiles,
     /// The window's folders and workspace file; `None` is the empty window.
@@ -107,18 +98,12 @@ pub struct Settings {
 impl Settings {
     /// `ConfigurationService.initialize` for an empty window (`workspace` is `None`), a folder or a workspace file.
     pub fn load(registry: Registry, user_home: PathBuf, workspace: Option<Workspace>) -> Settings {
-        let user_files = UserFiles::default_profile(&user_home);
-        Settings::load_with_profile(registry, user_home, user_files, workspace)
-    }
-
-    /// `load` in a profile: its settings, tasks and mcp files.
-    pub fn load_with_profile(registry: Registry, user_home: PathBuf, user_files: UserFiles, workspace: Option<Workspace>) -> Settings {
+        let user_files = UserFiles::new(&user_home);
         let defaults = registry.default_model();
         let default_context_keys = registry.cached_context_keys();
         let has_workspace = workspace.is_some();
         let configuration = Configuration { defaults, has_workspace, default_context_keys, ..Configuration::default() };
         let mut settings = Settings { registry, configuration, user_home, user_files, workspace, stamps: Vec::new(), trusted: true, policy_values: PolicyValues::new(), provider_folders: HashMap::new() };
-        settings.configuration.application = settings.load_application();
         settings.configuration.local_user = settings.load_user();
         // `FolderConfiguration` reads a folder's files through the file service: a folder of another scheme has no
         // provider yet, so no layer, the empty model upstream reads (`local_path`).
@@ -140,12 +125,7 @@ impl Settings {
         self.configuration.layers_changed();
         self.registry = registry;
         let policy = policy_model(&self.registry, &self.policy_values);
-        let mut changes = vec![change, self.configuration.compare_and_update_policy(policy)];
-        // The application and profile layers are parsed against the registry's scopes.
-        if self.user_files.default_settings.is_some() {
-            changes.push(self.reload_user_layers());
-        }
-        merge_changes(&changes)
+        merge_changes(&[change, self.configuration.compare_and_update_policy(policy)])
     }
 
     /// `PolicyConfiguration.onDidChangePolicies`: the policy service's values, applied to the settings that
@@ -237,35 +217,8 @@ impl Settings {
         Change { keys, overrides: Vec::new() }
     }
 
-    /// `onDidChangeCurrentProfile`: the user layers of the new profile and what changed.
-    /// The change is `Configuration.compare`: the keys of either profile whose value differs.
-    pub fn set_profile(&mut self, user_files: UserFiles) -> Change {
-        let before = self.configuration.clone();
-        self.user_files = user_files;
-        self.stamps = self.watched_files().into_iter().map(|path| (path.clone(), stamp(&path))).collect();
-        let overrides = self.reload_user_layers().overrides;
-        let after = &self.configuration;
-        let candidates = before.application.keys.iter().chain(&before.local_user.keys).chain(&after.application.keys).chain(&after.local_user.keys);
-        let mut keys: Vec<String> = Vec::new();
-        for key in candidates {
-            if !keys.contains(key) && before.get_value(Some(key), &Overrides::default()) != after.get_value(Some(key), &Overrides::default()) {
-                keys.push(key.clone());
-            }
-        }
-        Change { keys, overrides }
-    }
-
     pub fn user_files(&self) -> &UserFiles {
         &self.user_files
-    }
-
-    /// `isSettingAppliedForAllProfiles`: application scoped, or listed in `workbench.settings.applyToAllProfiles`.
-    pub fn is_applied_for_all_profiles(&self, key: &str) -> bool {
-        if self.registry.property(key).is_some_and(|property| APPLICATION_SCOPES.contains(&property.scope)) {
-            return true;
-        }
-        let all_profiles = self.get_value(Some(APPLY_ALL_PROFILES_SETTING), &Overrides::default());
-        all_profiles.as_ref().and_then(Value::as_array).is_some_and(|keys| keys.iter().any(|listed| listed == key))
     }
 
     /// `<user data>/User`, `environmentService.userRoamingDataHome`.
@@ -291,7 +244,7 @@ impl Settings {
         }
         let mut changes = Vec::new();
         if changed_files.iter().any(|path| self.is_user_file(path)) {
-            changes.push(self.reload_user_layers());
+            changes.push(self.reload_user());
         }
         if let Some(file) = self.workspace_file().filter(|file| changed_files.iter().any(|path| path == file)).map(Path::to_path_buf) {
             let folders = Workspace::from_file(file).folders;
@@ -304,7 +257,8 @@ impl Settings {
         let single_folder = self.workspace_file().is_none();
         let folders: Vec<PathBuf> = self.configuration.folders.iter().map(|(folder, _)| folder.clone()).collect();
         for folder in folders {
-            if changed_files.iter().any(|path| FOLDER_CONFIG_DIRS.iter().any(|dir| path.parent() == Some(folder.join(dir).as_path()))) {
+            let directory = folder_config_dir(&folder);
+            if changed_files.iter().any(|path| path.parent() == Some(directory.as_path())) {
                 let model = self.load_folder(&folder);
                 changes.push(self.configuration.compare_and_update_folder(&folder, model, single_folder));
             }
@@ -346,9 +300,6 @@ impl Settings {
         if inspected.user_local.value.is_some() {
             targets.push(Target::UserLocal);
         }
-        if inspected.application.value.is_some() {
-            targets.push(Target::Application);
-        }
         if value.is_some() {
             targets = vec![targets.first().copied().unwrap_or(Target::User)];
         }
@@ -371,11 +322,7 @@ impl Settings {
             Target::WorkspaceFolder => Editable::WorkspaceFolder,
             _ => Editable::UserLocal,
         };
-        // `openApplicationSettings`: the default profile's settings.json.
-        let path = match (target, &self.user_files.default_settings) {
-            (Target::Application, Some(default_settings)) => default_settings.clone(),
-            _ => self.file_for(editable, "settings.json", resource)?,
-        };
+        let path = self.file_for(editable, "settings.json", resource)?;
         if self.is_workspace_file(Some(&path)) {
             let content = std::fs::read_to_string(&path).unwrap_or_default();
             let parsed = json::parse(&content, &mut Vec::new(), ParseOptions { allow_trailing_comma: true, allow_empty_content: true, ..ParseOptions::default() });
@@ -401,7 +348,7 @@ impl Settings {
             *last = stamp(path);
         }
         if editable == Editable::UserLocal {
-            return self.reload_user_layers();
+            return self.reload_user();
         }
         let mut changes = Vec::new();
         if self.workspace_file().is_some() {
@@ -417,38 +364,14 @@ impl Settings {
         merge_changes(&changes)
     }
 
-    /// `onApplicationConfigurationChanged` then `onLocalUserConfigurationChanged`: of the application layer's changed
-    /// keys only the application scoped ones and those applied to all profiles count, plus the keys that joined or
-    /// left `workbench.settings.applyToAllProfiles`.
-    fn reload_user_layers(&mut self) -> Change {
-        let previous_all = string_list(self.configuration.application.get_value(Some(APPLY_ALL_PROFILES_SETTING)));
-        let application = self.load_application();
-        let mut application_change = self.configuration.compare_and_update_application(application);
-        let current_all = string_list(self.get_value(Some(APPLY_ALL_PROFILES_SETTING), &Overrides::default()));
-        let mut keys = Vec::new();
-        for key in application_change.keys {
-            if !self.registry.property(&key).is_some_and(|property| APPLICATION_SCOPES.contains(&property.scope)) {
-                if current_all.contains(&key) {
-                    keys.push(key);
-                }
-                continue;
-            }
-            if key == APPLY_ALL_PROFILES_SETTING {
-                keys.push(key);
-                keys.extend(previous_all.iter().filter(|setting| !current_all.contains(setting)).cloned());
-                keys.extend(current_all.iter().filter(|setting| !previous_all.contains(setting)).cloned());
-                continue;
-            }
-            keys.push(key);
-        }
-        application_change.keys = keys;
+    fn reload_user(&mut self) -> Change {
         let user = self.load_user();
-        merge_changes(&[application_change, self.configuration.compare_and_update_local_user(user)])
+        self.configuration.compare_and_update_local_user(user)
     }
 
     fn is_user_file(&self, path: &Path) -> bool {
         let files = &self.user_files;
-        [&files.settings, &files.tasks, &files.mcp].into_iter().chain(&files.default_settings).any(|file| file == path)
+        [&files.settings, &files.tasks, &files.mcp].into_iter().any(|file| file == path)
     }
 
     fn workspace_file(&self) -> Option<&Path> {
@@ -472,50 +395,27 @@ impl Settings {
     /// The settings, tasks, launch and mcp files whose changes `reload_changed_files` reads.
     pub fn watched_files(&self) -> Vec<PathBuf> {
         let user_files = &self.user_files;
-        let mut files: Vec<PathBuf> = [&user_files.settings, &user_files.tasks, &user_files.mcp].into_iter().chain(&user_files.default_settings).cloned().collect();
+        let mut files: Vec<PathBuf> = [&user_files.settings, &user_files.tasks, &user_files.mcp].into_iter().cloned().collect();
         files.extend(self.workspace_file().map(Path::to_path_buf));
         for (folder, _) in self.configuration.folders.iter().filter(|(folder, _)| !self.provider_folders.contains_key(folder)) {
-            for dir in FOLDER_CONFIG_DIRS {
-                files.extend(["settings.json", "tasks.json", "launch.json", "mcp.json"].iter().map(|name| folder.join(dir).join(name)));
-            }
+            let directory = folder_config_dir(folder);
+            files.extend(FOLDER_CONFIG_FILES.map(|name| directory.join(name)));
         }
         files
     }
 
-    /// `ApplicationConfiguration`: in a profile with its own settings, the default profile's application scoped
-    /// settings and those listed in `workbench.settings.applyToAllProfiles`; empty otherwise.
-    fn load_application(&self) -> ConfigurationModel {
-        let Some(default_settings) = &self.user_files.default_settings else { return ConfigurationModel::default() };
-        let content = read_or_empty(default_settings);
-        let filter = ParseFilter { scopes: Some(APPLICATION_SCOPES.to_vec()), skip_unregistered: true, ..ParseFilter::default() };
-        let model = parse_content(&content, Some(&self.registry), &filter).model;
-        let include = string_list(model.get_value(Some(APPLY_ALL_PROFILES_SETTING)));
-        match include.is_empty() {
-            true => model,
-            false => parse_content(&content, Some(&self.registry), &ParseFilter { include, ..filter }).model,
-        }
-    }
-
-    /// `UserConfiguration`: the profile's settings.json, every scope in the default profile and PROFILE_SCOPES less
-    /// the settings applied to all profiles in another, plus tasks.json and mcp.json.
     fn load_user(&self) -> ConfigurationModel {
-        let filter = match self.user_files.default_settings {
-            Some(_) => ParseFilter { scopes: Some(PROFILE_SCOPES.to_vec()), exclude: string_list(self.configuration.application.get_value(Some(APPLY_ALL_PROFILES_SETTING))), ..ParseFilter::default() },
-            None => ParseFilter::default(),
-        };
+        let filter = ParseFilter::default();
         let settings = parse_content(&read_or_empty(&self.user_files.settings), Some(&self.registry), &filter).model;
         let standalone = [("tasks", &self.user_files.tasks), ("mcp", &self.user_files.mcp)].map(|(name, path)| standalone_model(name, path));
         settings.merge(&standalone.into_iter().flatten().collect::<Vec<_>>())
     }
 
-    /// `FolderConfiguration` of each of FOLDER_CONFIG_DIRS, the later winning per key.
     fn load_folder(&self, folder: &Path) -> ConfigurationModel {
         if let Some(files) = self.provider_folders.get(folder) {
-            let models: Vec<ConfigurationModel> = FOLDER_CONFIG_DIRS.iter().map(|dir| self.folder_dir_model(&|name| files.get(&format!("{dir}/{name}")).cloned())).collect();
-            return models[0].merge(&models[1..]);
+            return self.folder_dir_model(&|name| files.get(&format!(".vscode/{name}")).cloned());
         }
-        let models: Vec<ConfigurationModel> = FOLDER_CONFIG_DIRS.iter().map(|dir| self.load_folder_dir(&folder.join(dir))).collect();
-        models[0].merge(&models[1..])
+        self.load_folder_dir(&folder_config_dir(folder))
     }
 
     /// `.vscode/settings.json` with WORKSPACE_SCOPES in a folder window and FOLDER_SCOPES in a workspace (the window
@@ -546,10 +446,9 @@ impl Settings {
         self.configuration.compare_and_update_folder(folder, model, single_folder)
     }
 
-    /// The files under a folder `set_provider_folder` reads: each of FOLDER_CONFIG_DIRS's settings, tasks, launch
-    /// and mcp files.
+    /// Relative paths requested from a workspace file system provider.
     pub fn folder_config_files() -> Vec<String> {
-        FOLDER_CONFIG_DIRS.iter().flat_map(|dir| ["settings.json", "tasks.json", "launch.json", "mcp.json"].map(|name| format!("{dir}/{name}"))).collect()
+        FOLDER_CONFIG_FILES.map(|name| format!(".vscode/{name}")).into()
     }
 
     /// The workspace layer: the folder's model in a folder window; in a workspace, the workspace file's `settings`
@@ -595,13 +494,7 @@ impl Settings {
         if !override_identifiers.is_empty() {
             json_path.insert(0, Segment::Key(key_from_override_identifiers(override_identifiers)));
         }
-        let path = match editable {
-            Editable::UserLocal => match &self.user_files.default_settings {
-                Some(default_settings) if self.is_applied_for_all_profiles(key) => Some(default_settings.clone()),
-                _ => Some(self.user_files.settings.clone()),
-            },
-            _ => self.file_for(editable, "settings.json", resource),
-        };
+        let path = self.file_for(editable, "settings.json", resource);
         if self.is_workspace_file(path.as_deref()) {
             json_path.insert(0, Segment::Key("settings".into()));
         }
@@ -699,7 +592,7 @@ impl Settings {
         Ok(())
     }
 
-    /// A profile's settings and tasks files are written atomically (`updateAtomicReadWritesResources`), the rest in place.
+    /// User settings and tasks files are written atomically (`updateAtomicReadWritesResources`), the rest in place.
     fn write_settings_file(&self, path: &Path, content: &str) -> std::io::Result<()> {
         let atomic = path.starts_with(&self.user_home) && path.file_name().is_some_and(|name| name == "settings.json" || name == "tasks.json");
         match atomic {
@@ -800,11 +693,6 @@ fn standalone_section(name: &str, raw: &Map<String, Value>) -> ConfigurationMode
 
 /// The text a settings file parses from: a missing or empty file reads as `{}`, as `UserSettings` and
 /// `FileServiceBasedConfiguration.resolveContents` do.
-fn string_list(value: Option<Value>) -> Vec<String> {
-    let values = value.as_ref().and_then(Value::as_array).into_iter().flatten();
-    values.filter_map(|value| value.as_str().map(str::to_owned)).collect()
-}
-
 fn read_or_empty(path: &Path) -> String {
     std::fs::read_to_string(path).ok().filter(|content| !content.is_empty()).unwrap_or_else(|| "{}".into())
 }
@@ -862,9 +750,6 @@ fn stringify(value: &Value, options: &FormattingOptions) -> String {
 
 /// The write cases of workbench/services/configuration/test/browser/configurationEditing.test.ts, on a real
 /// temporary directory. Left out: dirty-file, Save and Retry cases (no text file model).
-#[cfg(test)]
-mod profile_tests;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1027,39 +912,25 @@ mod tests {
     }
 
     #[test]
-    fn rscode_wins_over_vscode_and_takes_writes_when_present() {
-        let mut fixture = Fixture::new("rscode", true);
-        let (test, two) = (Some("configurationEditing.service.testSetting"), Some("configurationEditing.service.testSettingTwo"));
-        write_file(&fixture.folder("settings.json"), r#"{ "configurationEditing.service.testSetting": "vscode", "configurationEditing.service.testSettingTwo": "vscode" }"#);
-        fixture.settings.reload_changed_files().unwrap();
-        fixture.write("configurationEditing.service.testSetting", Some(json!("written")), Target::Workspace).unwrap();
-        assert_eq!(parsed(&fixture.folder("settings.json"))["configurationEditing.service.testSetting"], "written", "without .rscode writes go to .vscode");
-
-        let rscode = fixture.root.join("folder/.rscode/settings.json");
-        write_file(&rscode, r#"{ "configurationEditing.service.testSetting": "rscode" }"#);
-        fixture.settings.reload_changed_files().expect("the .rscode file is watched");
-        assert_eq!(fixture.settings.get_value(test, &Overrides::default()), Some(json!("rscode")));
-        assert_eq!(fixture.settings.get_value(two, &Overrides::default()), Some(json!("vscode")));
-
-        fixture.write("configurationEditing.service.testSettingTwo", Some(json!("written")), Target::Workspace).unwrap();
-        assert_eq!(parsed(&rscode)["configurationEditing.service.testSettingTwo"], "written");
-        assert_eq!(fixture.settings.get_value(two, &Overrides::default()), Some(json!("written")));
-    }
-
-    #[test]
-    fn a_vsrustium_folder_is_read_and_written_until_an_rscode_folder_exists() {
-        let mut fixture = Fixture::new("vsrustium", true);
-        let test = Some("configurationEditing.service.testSetting");
-        let legacy = fixture.root.join("folder/.vsrustium/settings.json");
-        write_file(&legacy, r#"{ "configurationEditing.service.testSetting": "vsrustium" }"#);
-        fixture.settings.reload_changed_files().expect("the .vsrustium file is watched");
-        assert_eq!(fixture.settings.get_value(test, &Overrides::default()), Some(json!("vsrustium")));
-        fixture.write("configurationEditing.service.testSettingTwo", Some(json!("written")), Target::Workspace).unwrap();
-        assert_eq!(parsed(&legacy)["configurationEditing.service.testSettingTwo"], "written");
-
-        write_file(&fixture.root.join("folder/.rscode/settings.json"), r#"{ "configurationEditing.service.testSetting": "rscode" }"#);
-        fixture.settings.reload_changed_files().unwrap();
-        assert_eq!(fixture.settings.get_value(test, &Overrides::default()), Some(json!("rscode")));
+    fn only_vscode_files_are_loaded_watched_and_written() {
+        let mut fixture = Fixture::new("vscode-only", true);
+        let key = "configurationEditing.service.testSetting";
+        let folder = fixture.root.join("folder");
+        for dir in [".rscode", ".vsrustium"] {
+            write_file(&folder.join(dir).join("settings.json"), r#"{ "configurationEditing.service.testSetting": "ignored" }"#);
+            assert!(fixture.settings.reload_changed_files().is_none());
+        }
+        let workspace = Workspace::folder(folder.clone());
+        fixture.settings.set_workspace(workspace);
+        assert_ne!(fixture.settings.get_value(Some(key), &Overrides::default()), Some(json!("ignored")));
+        let paths = fixture.settings.watched_files();
+        assert!(paths.iter().filter(|path| path.starts_with(&folder)).all(|path| path.starts_with(folder.join(".vscode"))));
+        assert_eq!(Settings::folder_config_files(), [".vscode/settings.json", ".vscode/tasks.json", ".vscode/launch.json", ".vscode/mcp.json"]);
+        fixture.write(key, Some(json!("written")), Target::Workspace).unwrap();
+        assert_eq!(parsed(&fixture.folder("settings.json"))[key], "written");
+        for dir in [".rscode", ".vsrustium"] {
+            assert_eq!(parsed(&folder.join(dir).join("settings.json"))[key], "ignored");
+        }
     }
 
     #[test]

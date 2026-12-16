@@ -29,18 +29,10 @@ Options
                                              selected.
   -w --wait                                  Wait for the files to be closed
                                              before returning.
-  --locale <locale>                          The locale to use (e.g. en-US or
-                                             zh-TW).
   --user-data-dir <dir>                      Specifies the directory that user
                                              data is kept in. Can be used to
                                              open multiple distinct instances
                                              of Code.
-  --profile <profileName>                    Opens the provided folder or
-                                             workspace with the given profile
-                                             and associates the profile with
-                                             the workspace. If the profile does
-                                             not exist, a new empty one is
-                                             created.
   -h --help                                  Print usage.
 
 Extensions Management
@@ -68,8 +60,8 @@ Extensions Management
                                       extension IDs to enable individually.
 
 Model Context Protocol
-  --add-mcp <json> Adds a Model Context Protocol server definition to the user
-                   profile. Accepts JSON input in the form
+  --add-mcp <json> Adds a Model Context Protocol server definition to user
+                   settings. Accepts JSON input in the form
                    '{"name":"server-name","command":...}'
 
 Troubleshooting

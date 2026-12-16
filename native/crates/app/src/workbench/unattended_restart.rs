@@ -46,8 +46,6 @@ impl Workbench {
             self.working_copy_restart_blocker().map(|id| (id, None)),
             (!self.wait_files.is_empty()).then_some(("cli.waitingForEditorClose", None)),
             self.terminal_restart_blocker().map(|id| (id, None)),
-            self.testing.is_running().then_some(("testing.runInProgress", None)),
-            self.testing.is_continuous().then_some(("testing.continuousRun", None)),
             self.webview_panels.panels.iter().any(|panel| panel.retain_context_when_hidden && !self.can_restore_on_restart(panel)).then_some(("webview.retainedContext", None)),
             self.notebook_kernel_selected().then_some(("notebook.kernelSelected", None)),
         ];
@@ -93,7 +91,7 @@ impl Workbench {
 
     /// `describeEditors`' kind: the upstream input's `typeId`, then its `editorId` when that differs.
     fn editor_kind(&self, editor: &OpenEditor) -> String {
-        use super::modal_editor_group::{PREFERENCES_EDITOR_SCHEME, PROFILES_EDITOR_PATH, SETTINGS_EDITOR_PATH, WORKSPACE_TRUST_EDITOR_PATH};
+        use super::modal_editor_group::{PREFERENCES_EDITOR_SCHEME, SETTINGS_EDITOR_PATH, WORKSPACE_TRUST_EDITOR_PATH};
         let document = editor.document();
         let custom = self.webview_panels.panels.iter().any(|panel| panel.custom.is_some() && panel.shows(editor));
         let type_id = match document.scheme.as_str() {
@@ -114,7 +112,6 @@ impl Workbench {
             super::welcome_page::WALKTHROUGH_SCHEME => "workbench.editors.gettingStartedInput",
             PREFERENCES_EDITOR_SCHEME => match document.path.to_str() {
                 Some(SETTINGS_EDITOR_PATH) => "workbench.input.settings2",
-                Some(PROFILES_EDITOR_PATH) => "workbench.input.userDataProfiles",
                 Some(WORKSPACE_TRUST_EDITOR_PATH) => "workbench.input.workspaceTrust",
                 _ => "workbench.input.keybindings",
             },
@@ -221,7 +218,7 @@ fn failed_update_version(user_data: &Path, commit: &str) -> Option<String> {
 }
 
 /// unattendedRestartScheduler.ts `SESSION_ARGUMENTS`: the relaunch drops them or discards the saved layout.
-pub(crate) const SESSION_ARGUMENTS: [&str; 9] = ["disable-extensions", "disable-extension", "disable-layout-restore", "enable-proposed-api", "inspect-extensions", "inspect-brk-extensions", "profile", "profile-temp", "use-inmemory-secretstorage"];
+pub(crate) const SESSION_ARGUMENTS: [&str; 7] = ["disable-extensions", "disable-extension", "disable-layout-restore", "enable-proposed-api", "inspect-extensions", "inspect-brk-extensions", "use-inmemory-secretstorage"];
 
 /// updateRelaunchArguments.ts `RELAUNCH_STRING_ARGUMENTS` and `RELAUNCH_FLAG_ARGUMENTS`, which the macOS updater's
 /// relaunch drops (it passes no arguments).
@@ -252,13 +249,10 @@ fn window_blockers(workbench: &Workbench) -> Vec<&'static str> {
     if workbench.extension_development {
         blockers.push("window.extensionDevelopment");
     }
-    if workbench.user_data_profiles.state.as_ref().is_some_and(|state| state.current.is_transient) {
-        blockers.push("window.temporaryProfile");
-    }
-    if workbench.cli_profile.session_arguments {
+    if workbench.cli_session.session_arguments {
         blockers.push("window.launchArguments");
     }
-    if workbench.cli_profile.launched_from_cli {
+    if workbench.cli_session.launched_from_cli {
         blockers.push("window.launchedFromCli");
     }
     blockers
@@ -528,12 +522,9 @@ mod tests {
         let (workbench, cx) = workbench(cx);
         workbench.update(cx, |workbench, _| {
             assert_eq!(window_blockers(workbench), Vec::<&str>::new());
-            // NewWindowWithProfileAction: a profile picked in the window is no argument of a command line.
-            workbench.cli_profile = crate::CliProfile { name: Some("Work".into()), ..Default::default() };
-            assert_eq!(window_blockers(workbench), Vec::<&str>::new());
             workbench.extension_development = true;
             let command_line = ["code", "--disable-extensions", "."].map(String::from);
-            workbench.cli_profile = crate::CliProfile::from_args(&command_line, true);
+            workbench.cli_session = crate::CliSession::from_args(&command_line, true);
             assert_eq!(window_blockers(workbench), ["window.extensionDevelopment", "window.launchArguments", "window.launchedFromCli"]);
         });
     }
@@ -594,18 +585,6 @@ mod tests {
         assert_eq!(describe_blockers(&joined), "workbench.editorNotRestorable (A [a]; B [b])");
     }
 
-    /// testingUnattendedRestart.test.ts "blocks while tests run".
-    #[test]
-    fn testing_blocks_while_tests_run() {
-        let mut testing = crate::workbench::testing_service::TestingService::default();
-        assert!(!testing.is_running(), "noResults");
-        let mut completed = crate::testing::TestResult::new("completed".into(), serde_json::Value::Null);
-        completed.completed_at = Some(1);
-        testing.results.push(completed);
-        assert!(!testing.is_running(), "completed");
-        testing.results.insert(0, crate::testing::TestResult::new("running".into(), serde_json::Value::Null));
-        assert!(testing.is_running(), "running");
-    }
 
     /// terminalUnattendedRestart.test.ts "only an interactive shell idle at an empty prompt can be restarted".
     #[test]

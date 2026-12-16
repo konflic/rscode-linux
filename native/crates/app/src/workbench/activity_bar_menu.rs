@@ -15,7 +15,7 @@ use super::layout::Part;
 use super::panel::DraggedComposite;
 use super::search_view::SideBarView;
 use super::side_bar::VIEW_CONTAINERS;
-use super::view_locations::{TESTING_CONTAINER, location_code};
+use super::view_locations::location_code;
 use crate::commands::Outcome;
 use crate::menus::{MenuAction, MenuId, menu_actions};
 
@@ -36,8 +36,6 @@ const TOGGLE_COMPOSITE_PINNED: &str = "show.toggleCompositePinned";
 const TOGGLE_COMPOSITE_BADGE: &str = "show.toggleCompositeBadge";
 const PANEL_SHOW_LABELS: &str = "workbench.action.panel.toggleShowLabels";
 const AUXILIARY_BAR_SHOW_LABELS: &str = "workbench.action.auxiliarybar.toggleShowLabels";
-/// The Testing activity item's id, its open command; its container is `TESTING_CONTAINER`.
-const TESTING_ITEM: &str = "workbench.view.testing";
 
 fn pinned_key(part: Part) -> &'static str {
     match part {
@@ -61,7 +59,7 @@ fn toggle_pinned_command(part: Part, id: &str) -> String {
 fn container_open_command(container: &'static str) -> Option<&'static str> {
     match container {
         "workbench.view.explorer" | "workbench.view.debug" | "workbench.view.extensions" => Some(container),
-        // views.ts `registerViewContainer` gives an extension's container `{ id: viewContainer.id }`, Testing's included.
+        // views.ts `registerViewContainer` gives an extension's container `{ id: viewContainer.id }`.
         extension if extension.starts_with("workbench.view.extension.") => Some(extension),
         _ => None,
     }
@@ -78,10 +76,6 @@ fn view_open_command(view: &str) -> Option<&'static str> {
         super::terminal_view::TERMINAL_VIEW_ID => Some("workbench.action.terminal.toggleTerminal"),
         _ => None,
     }
-}
-
-fn composite_container(item: &'static str) -> &'static str {
-    if item == TESTING_ITEM { TESTING_CONTAINER } else { item }
 }
 
 /// compositeBarActions.ts `updateFromDragging`: the outer 40% zones force the side, between them `last` stays.
@@ -106,9 +100,6 @@ impl Workbench {
     /// The containers the activity bar can show (`visibleItems`), pinned or not, in its order: id and title.
     pub(super) fn activity_bar_containers(&self) -> Vec<(&'static str, &'static str)> {
         let mut containers: Vec<_> = VIEW_CONTAINERS.into_iter().filter(|(_, _, _, command, _)| !self.container_hidden_if_empty(command) && self.container_location(command) == super::layout::Part::SideBar).map(|(_, _, title, command, _)| (command, title)).collect();
-        if self.testing_container_shown() && self.container_location(super::view_locations::TESTING_CONTAINER) == super::layout::Part::SideBar {
-            containers.push(("workbench.view.testing", "Testing"));
-        }
         for container in &self.tree_views.containers {
             if self.container_location(container.id) == super::layout::Part::SideBar && !self.shown_views_of(&container.key).is_empty() {
                 containers.push((container.id, super::tree_view::static_id(&container.title)));
@@ -229,7 +220,7 @@ impl Workbench {
     /// it goes before it): on its own bar it moves there (`move`), from another bar it moves to the target's index
     /// (`getTargetIndex`, `CompositeBarModel.add`); either way it opens focused.
     pub(super) fn drop_composite(&mut self, container: &'static str, part: Part, target: Option<(&'static str, bool)>, window: &mut Window, cx: &mut Context<Self>) {
-        let id = if part == Part::SideBar && container == TESTING_CONTAINER { TESTING_ITEM } else { container };
+        let id = container;
         if self.container_location(container) != part {
             self.move_view_container(container, part, window, cx);
             let Some((target, before)) = target else { return };
@@ -385,10 +376,10 @@ impl Workbench {
     /// compositeBarActions.ts `CompositeActionViewItem.showContextMenu` of an activity bar item (`part` the side bar)
     /// or a panel tab: Configure Keybinding, Hide or Keep, Hide or Show Badge, paneCompositeBar.ts
     /// `getContextMenuActionsForComposite` (Move To, Reset Location), then the bar's own menu, anchored below the
-    /// item's middle. `item` is the activity item's id, the container's but for Testing's.
+    /// item's middle. `item` is the activity item's id.
     pub(super) fn show_composite_context_menu(&mut self, item: &'static str, part: Part, item_bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let context = self.key_context(window);
-        let container = composite_container(item);
+        let container = item;
         let command = |id: &str, title: String| MenuAction::Command { id: id.into(), title, enabled: true, checked: false, alt: None };
         let mut actions = Vec::new();
         if let Some(open_command) = self.composite_keybinding_command(container) {
@@ -443,7 +434,7 @@ impl Workbench {
     /// `composite`, which the panel and the secondary side bar take.
     pub(super) fn activity_composite_item(&self, item: Stateful<Div>, bar: &'static str, id: &'static str, title: &'static str, icon: SharedString, active: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let foreground = self.color(if active { "modernActivityBarItem.activeForeground" } else { "activityBar.inactiveForeground" });
-        let dragged = DraggedComposite { id: composite_container(id), label: title.into(), icon: Some(icon), foreground, background: self.color("modernActivityBar.background") };
+        let dragged = DraggedComposite { id, label: title.into(), icon: Some(icon), foreground, background: self.color("modernActivityBar.background") };
         let item = item.when(bar == "activity", |item| item.child(self.activity_item_focus_indicator(id, active, cx)));
         let item = self.with_composite_menu(item, bar, id, Part::SideBar, cx).on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()));
         self.with_composite_drop(item, bar, id, Part::SideBar, cx).group(super::ACTIVITY_ITEM_GROUP)
@@ -467,7 +458,7 @@ impl Workbench {
             workbench.track_delayed_drag_open(part, id, over, cx);
             // compositeBar.ts `canDrop`: a composite over its own item in its own bar has no feedback.
             let dragged = event.drag(cx).id;
-            let accepts = workbench.container_location(dragged) != part || dragged != composite_container(id);
+            let accepts = workbench.container_location(dragged) != part || dragged != id;
             workbench.track_bar_insert(bar, id, (over && accepts).then(|| workbench.side_before(bar, id, event.bounds, event.event.position)), cx);
         }))
         .on_drag_move(cx.listener(move |workbench, event: &DragMoveEvent<super::view_panes::DraggedPane>, _, cx| {
@@ -570,7 +561,7 @@ impl Workbench {
             let dragged = event.drag(cx).id;
             let target = workbench
                 .bar_end_insert(bar_key, part, event.bounds, event.event.position)
-                .filter(|(target, _)| workbench.container_location(dragged) != part || dragged != composite_container(target));
+                .filter(|(target, _)| workbench.container_location(dragged) != part || dragged != *target);
             workbench.track_bar_end(bar_key, target, cx);
         }))
         .on_drag_move(cx.listener(move |workbench, event: &DragMoveEvent<super::view_panes::DraggedPane>, _, cx| {
@@ -644,14 +635,14 @@ impl Workbench {
     pub(super) fn register_activity_bar_context_menu_commands(&mut self) {
         for part in [Part::SideBar, Part::Panel, Part::AuxiliaryBar] {
             self.commands.register(format!("{MOVE_CONTAINER_PREFIX}{}", location_code(part)), move |workbench, args, window, cx| {
-                if let Some(container) = composite_arg(&args).map(composite_container) {
+                if let Some(container) = composite_arg(&args) {
                     workbench.move_view_container(container, part, window, cx);
                 }
                 Outcome::done()
             });
         }
         self.commands.register(RESET_LOCATION, |workbench, args, window, cx| {
-            let Some(container) = composite_arg(&args).map(composite_container) else { return Outcome::done() };
+            let Some(container) = composite_arg(&args) else { return Outcome::done() };
             let default = workbench.default_container_location(container);
             if workbench.container_location(container) != default {
                 workbench.move_view_container(container, default, window, cx);
@@ -681,12 +672,12 @@ impl Workbench {
         }
         self.commands.register(TOGGLE_COMPOSITE_PINNED, |workbench, args, window, cx| {
             let Some(item) = composite_arg(&args) else { return Outcome::done() };
-            let part = workbench.container_location(composite_container(item));
+            let part = workbench.container_location(item);
             workbench.toggle_container_pinned(item, part, false, window, cx);
             Outcome::done()
         });
         self.commands.register(TOGGLE_COMPOSITE_BADGE, |workbench, args, _, cx| {
-            let Some(container) = composite_arg(&args).map(composite_container) else { return Outcome::done() };
+            let Some(container) = composite_arg(&args) else { return Outcome::done() };
             let mut customizations = workbench.view_customizations();
             customizations[BADGE_STATES][container] = json!(!workbench.badges_enabled(container));
             workbench.save_view_customizations(&customizations);
@@ -754,7 +745,6 @@ impl Workbench {
             return None;
         }
         match self.side_bar_view {
-            SideBarView::Testing => Some("workbench.view.testing"),
             SideBarView::Contributed(id) | SideBarView::Generated(id) => Some(id),
             view => VIEW_CONTAINERS.into_iter().find(|container| container.4 == Some(view)).map(|container| container.3),
         }

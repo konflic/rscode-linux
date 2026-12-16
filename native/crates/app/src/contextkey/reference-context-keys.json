@@ -1507,15 +1507,6 @@
 		"type": "boolean"
 	},
 	{
-		"type": "string",
-		"description": "Controller ID of the current test item",
-		"key": "controllerId"
-	},
-	{
-		"key": "currentProfile",
-		"type": "string"
-	},
-	{
 		"key": "cursorAtEndOfQuickInputBox",
 		"description": "Whether the cursor in the quick input is at the end of the input box",
 		"type": "boolean"
@@ -2298,10 +2289,6 @@
 	{
 		"key": "hasPrevTabstop",
 		"description": "Whether there is a previous tab stop when in snippet mode",
-		"type": "boolean"
-	},
-	{
-		"key": "hasProfiles",
 		"type": "boolean"
 	},
 	{
@@ -3524,11 +3511,6 @@
 	{
 		"key": "patternIncludesInputBoxFocus",
 		"type": "boolean"
-	},
-	{
-		"type": "string",
-		"description": "Type of the item in the output peek view. Either a \"test\", \"message\", \"task\", or \"result\".",
-		"key": "peekItemType"
 	},
 	{
 		"key": "pinnedCanvasConnected",
@@ -5122,179 +5104,6 @@
 		"key": "terminateThreadsSupported"
 	},
 	{
-		"type": "string",
-		"description": "ID of the current test item, set when creating or opening menus on test items",
-		"key": "testId"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any tests are present in the current editor",
-		"key": "testing.activeEditorHasTests"
-	},
-	{
-		"type": "boolean",
-		"description": "Whether a controller implements a capability to find code related to a test",
-		"key": "testing.canGoToRelatedCode"
-	},
-	{
-		"type": "boolean",
-		"description": "Whether a controller implements a capability to find tests related to code",
-		"key": "testing.canGoToRelatedTest"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller has an attached refresh handler.",
-		"key": "testing.canRefresh"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether the coverage toolbar is enabled",
-		"key": "testing.coverageToolbarEnabled"
-	},
-	{
-		"type": "boolean",
-		"description": "Whether the cursor is currently inside a test range",
-		"key": "testing.cursorInsideTestRange"
-	},
-	{
-		"key": "testing.explorerViewMode",
-		"type": "string"
-	},
-	{
-		"key": "testing.explorerViewSorting",
-		"type": "string"
-	},
-	{
-		"key": "testing.hasAnyResults",
-		"type": "boolean"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test configuration can be configured",
-		"key": "testing.hasConfigurableProfile"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller has registered a coverage configuration",
-		"key": "testing.hasCoverableTests"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates coverage has been reported in the current editor.",
-		"key": "testing.hasCoverageInFile"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller has registered a debug configuration",
-		"key": "testing.hasDebuggableTests"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether detailed per-line coverage is available for inline display",
-		"key": "testing.hasInlineCoverageDetails"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller has registered a non-default configuration",
-		"key": "testing.hasNonDefaultProfile"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether per-test coverage is available",
-		"key": "testing.hasPerTestCoverage"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller has registered a run configuration",
-		"key": "testing.hasRunnableTests"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether inline coverage is shown",
-		"key": "testing.inlineCoverageEnabled"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether continuous test mode is on.",
-		"key": "testing.isContinuousModeOn"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether coverage has been filtered to a single test",
-		"key": "testing.isCoverageFilteredToTest"
-	},
-	{
-		"key": "testing.isInPeek",
-		"type": "boolean"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether the parent of a test is continuously running, set in the menu context of test items",
-		"key": "testing.isParentRunningContinuously"
-	},
-	{
-		"key": "testing.isPeekVisible",
-		"type": "boolean"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether any test controller is currently refreshing tests.",
-		"key": "testing.isRefreshing"
-	},
-	{
-		"key": "testing.isRunning",
-		"type": "boolean"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether a test coverage report is open",
-		"key": "testing.isTestCoverageOpen"
-	},
-	{
-		"type": "boolean",
-		"description": "Whether the message shown in a peek view has a stack trace",
-		"key": "testing.peekHasStack"
-	},
-	{
-		"type": "string",
-		"description": "Type of menu where the configure testing profile submenu exists. Either \"run\", \"debug\", or \"coverage\"",
-		"key": "testing.profile.context.group"
-	},
-	{
-		"key": "testing.providerCount",
-		"type": "number"
-	},
-	{
-		"type": "boolean",
-		"description": "Indicates whether continuous test running is supported",
-		"key": "testing.supportsContinuousRun"
-	},
-	{
-		"type": "boolean",
-		"description": "Boolean indicating whether the test item has a URI defined",
-		"key": "testing.testItemHasUri"
-	},
-	{
-		"type": "boolean",
-		"description": "Boolean indicating whether the test item is hidden",
-		"key": "testing.testItemIsHidden"
-	},
-	{
-		"type": "string",
-		"description": "Value set in `testMessage.contextValue`, available in editor/content and testing/message/context",
-		"key": "testMessage"
-	},
-	{
-		"type": "boolean",
-		"description": "Value available in editor/content and testing/message/context when the result is outdated",
-		"key": "testResultOutdated"
-	},
-	{
-		"type": "string",
-		"description": "Value available testing/item/result indicating the state of the item.",
-		"key": "testResultState"
-	},
-	{
 		"key": "textCompareEditorActive",
 		"description": "Whether a text compare editor is active",
 		"type": "boolean"
@@ -5765,18 +5574,6 @@
 		"type": "boolean"
 	},
 	{
-		"key": "workbench.panel.testResults.defaultViewContainerLocation",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.panel.testResults.view.canMove",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.panel.testResults.view.defaultViewLocation",
-		"type": "boolean"
-	},
-	{
 		"key": "workbench.scm.active",
 		"type": "boolean"
 	},
@@ -5821,10 +5618,6 @@
 		"type": "boolean"
 	},
 	{
-		"key": "workbench.view.extension.test.defaultViewContainerLocation",
-		"type": "boolean"
-	},
-	{
 		"key": "workbench.view.extensions.defaultViewContainerLocation",
 		"type": "boolean"
 	},
@@ -5862,22 +5655,6 @@
 	},
 	{
 		"key": "workbench.view.sessionPorts.defaultViewLocation",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.view.testCoverage.canMove",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.view.testCoverage.defaultViewLocation",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.view.testing.canMove",
-		"type": "boolean"
-	},
-	{
-		"key": "workbench.view.testing.defaultViewLocation",
 		"type": "boolean"
 	},
 	{

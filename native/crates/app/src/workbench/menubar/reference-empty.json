@@ -15,18 +15,6 @@
           "label": "New &&Window"
         },
         {
-          "id": "submenuitem.OpenProfile",
-          "label": "New Window with Profile",
-          "submenu": {
-            "items": [
-              {
-                "id": "workbench.profiles.actions.createProfile",
-                "label": "New Profile..."
-              }
-            ]
-          }
-        },
-        {
           "id": "vscode.menubar.separator"
         },
         {
@@ -320,21 +308,6 @@
           "id": "saveAll",
           "label": "Save A&&ll",
           "enabled": false
-        },
-        {
-          "id": "vscode.menubar.separator"
-        },
-        {
-          "id": "submenuitem.MenubarShare",
-          "label": "Share",
-          "submenu": {
-            "items": [
-              {
-                "id": "workbench.profiles.actions.exportProfile",
-                "label": "Export Profile (Default)..."
-              }
-            ]
-          }
         },
         {
           "id": "vscode.menubar.separator"
@@ -1336,10 +1309,6 @@
     },
     "Preferences": {
       "items": [
-        {
-          "id": "workbench.profiles.actions.manageProfiles",
-          "label": "&&Profiles"
-        },
         {
           "id": "workbench.action.openSettings",
           "label": "&&Settings"

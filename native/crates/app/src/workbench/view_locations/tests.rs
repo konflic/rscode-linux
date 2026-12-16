@@ -36,6 +36,27 @@ fn explorer_panes(workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContex
 }
 
 #[gpui::test]
+fn old_testing_layout_falls_back_to_explorer(cx: &mut TestAppContext) {
+    let profile = Arc::new(Mutex::new(Storage::in_memory()));
+    let old = "workbench.view.extension.test";
+    profile.lock().unwrap().set(VIEWS_CUSTOMIZATIONS_KEY, json!({
+        "viewLocations": { (OUTLINE_VIEW): old },
+        "viewContainerLocations": { "workbench.panel.testResults": 2 }
+    }).to_string());
+    let (workbench, cx) = open(profile, cx);
+    workbench.update(cx, |workbench, _| {
+        workbench.workspace_storage.lock().unwrap().set(ACTIVE_VIEWLET_KEY, old.to_owned());
+        workbench.restore_active_side_bar_container();
+        assert_eq!(workbench.side_bar_view, SideBarView::Explorer);
+        assert!(workbench.views_in(EXPLORER_CONTAINER).iter().any(|view| view.id == OUTLINE_VIEW));
+        assert!(!workbench.containers_in(Part::AuxiliaryBar).contains(&"workbench.panel.testResults"));
+        for id in [old, "workbench.view.testing", "testing.runAll", "workbench.panel.testResults.view.focus", "workbench.view.testCoverage.focus"] {
+            assert!(workbench.commands.get(id).is_none(), "{id}");
+        }
+    });
+}
+
+#[gpui::test]
 fn move_view_lists_only_the_visible_views(cx: &mut TestAppContext) {
     let (workbench, cx) = open(Arc::new(Mutex::new(Storage::in_memory())), cx);
     // layoutActions.ts lists `visibleViewDescriptors`: Open Editors is hidden by default.
@@ -524,31 +545,20 @@ fn the_compact_activity_bar_tabs_have_the_item_menu_and_drag(cx: &mut TestAppCon
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// extensions.contribution.ts and testing.contribution.ts register their containers without a fixed location: Move
-/// To takes them to the panel and the secondary side bar, where their open commands show them.
 #[gpui::test]
-fn the_extensions_and_testing_containers_move_to_the_panel_and_the_secondary_side_bar(cx: &mut TestAppContext) {
+fn the_extensions_container_moves_to_the_panel_and_back(cx: &mut TestAppContext) {
     let profile = Arc::new(Mutex::new(Storage::in_memory()));
     let (workbench, cx) = open(profile.clone(), cx);
     let extensions = crate::workbench::extensions_view::VIEWLET_ID;
-    workbench.update(cx, |workbench, cx| {
-        workbench.testing.controllers.insert("port".into(), crate::workbench::testing_service::Controller { label: "Port".into(), capabilities: 0 });
-        cx.notify();
-    });
-    cx.update(|window, cx| drop(window.draw(cx)));
-    assert!(cx.debug_bounds("workbench.view.testing").is_some(), "a test controller shows the Testing item");
     workbench.update_in(cx, |workbench, window, cx| {
         drop(workbench.execute_command(extensions, Vec::new(), window, cx));
         drop(workbench.execute_command(&format!("moveViewContainerTo{}", location_code(Part::Panel)), vec![json!(extensions)], window, cx));
-        drop(workbench.execute_command(&format!("moveViewContainerTo{}", location_code(Part::AuxiliaryBar)), vec![json!("workbench.view.testing")], window, cx));
     });
     cx.run_until_parked();
-    assert_eq!(stored(&profile)["viewContainerLocations"], json!({ extensions: 1, TESTING_CONTAINER: 2 }));
+    assert_eq!(stored(&profile)["viewContainerLocations"], json!({ extensions: 1 }));
     assert_eq!(workbench.read_with(cx, |workbench, _| workbench.side_bar_view), SideBarView::Explorer, "the side bar leaves the moved Extensions");
     cx.update(|window, cx| drop(window.draw(cx)));
     assert!(cx.debug_bounds(extensions).is_none(), "the Extensions item leaves the activity bar");
-    assert!(cx.debug_bounds("workbench.view.testing").is_none(), "the Testing item leaves the activity bar");
-    assert!(cx.debug_bounds("testing-tree").is_some(), "the secondary side bar shows the Test Explorer");
 
     workbench.update_in(cx, |workbench, window, cx| {
         workbench.hide_panel(cx);
@@ -561,11 +571,10 @@ fn the_extensions_and_testing_containers_move_to_the_panel_and_the_secondary_sid
 
     workbench.update_in(cx, |workbench, window, cx| {
         drop(workbench.execute_command("resetLocationAction", vec![json!(extensions)], window, cx));
-        drop(workbench.execute_command("resetLocationAction", vec![json!("workbench.view.testing")], window, cx));
     });
     cx.run_until_parked();
     assert_eq!(stored(&profile)["viewContainerLocations"], json!({}));
-    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.side_bar_view), SideBarView::Testing);
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.side_bar_view), SideBarView::Extensions);
 }
 
 #[gpui::test]

@@ -191,7 +191,6 @@ const TOC_DATA: &[TocNode] = &[
             leaf("features/explorer", "Explorer", &["explorer.*", "outline.*"]),
             leaf("features/search", "Search", &["search.*"]),
             leaf("features/debug", "Debug", &["debug.*", "launch"]),
-            leaf("features/testing", "Testing", &["testing.*"]),
             leaf("features/scm", "Source Control", &["scm.*"]),
             leaf("features/extensions", "Extensions", &["extensions.*"]),
             leaf("features/terminal", "Terminal", &["terminal.*"]),

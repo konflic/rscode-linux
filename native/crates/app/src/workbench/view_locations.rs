@@ -26,7 +26,6 @@ pub(super) const SCM_CONTAINER: &str = "workbench.view.scm";
 /// search.ts `VIEWLET_ID` and `VIEW_ID`.
 pub(super) const SEARCH_CONTAINER: &str = "workbench.view.search";
 pub(super) const SEARCH_VIEW: &str = "workbench.view.search";
-pub(super) const TESTING_CONTAINER: &str = "workbench.view.extension.test";
 /// The built-in side bar containers views move between, as Move View lists them.
 const SIDE_BAR_CONTAINERS: [&str; 4] = [EXPLORER_CONTAINER, SEARCH_CONTAINER, SCM_CONTAINER, DEBUG_CONTAINER];
 /// sidebarPart.ts `activeViewletSettingsKey`, in workspace storage.
@@ -134,7 +133,6 @@ impl Workbench {
             "explorer" => Some((EXPLORER_CONTAINER, "files")),
             "scm" => Some((SCM_CONTAINER, "source-control")),
             "debug" => Some((DEBUG_CONTAINER, "debug-alt")),
-            "test" => Some((TESTING_CONTAINER, "beaker")),
             key => self.tree_views.containers.iter().find(|container| container.key == key).map(|container| {
                 let icon = match &container.icon {
                     super::view_containers::ContainerIcon::Codicon(name) => static_id(name),
@@ -158,8 +156,6 @@ impl Workbench {
     pub(super) fn view_container_icon(&self, id: &str) -> &'static str {
         match self.movable_view(id) {
             Some(view) => view.icon,
-            // testing.contribution.ts `containerIcon: testingViewIcon`.
-            None if id == super::testing_view::TESTING_VIEW || id == super::testing_coverage_view::TEST_COVERAGE_VIEW => "beaker",
             None => "window",
         }
     }
@@ -200,11 +196,10 @@ impl Workbench {
         customizations["viewContainerLocations"].as_object().into_iter().flatten().map(|(id, _)| id.as_str()).filter(|id| is_generated_container(id)).map(static_id).collect()
     }
 
-    /// The built-in side bar containers, Testing and the extensions' `viewsContainers.activitybar`, in the activity
+    /// The built-in side bar containers and the extensions' `viewsContainers.activitybar`, in the activity
     /// bar's order.
     fn side_bar_container_ids(&self) -> Vec<&'static str> {
         let mut ids = SIDE_BAR_CONTAINERS.to_vec();
-        ids.push(TESTING_CONTAINER);
         ids.extend(self.tree_views.containers.iter().filter(|container| container.location == Part::SideBar).map(|container| container.id));
         ids
     }
@@ -328,7 +323,6 @@ impl Workbench {
             SideBarView::Search => Some(SEARCH_CONTAINER),
             SideBarView::Scm => Some(SCM_CONTAINER),
             SideBarView::Debug => Some(DEBUG_CONTAINER),
-            SideBarView::Testing => Some(TESTING_CONTAINER),
             SideBarView::Contributed(id) | SideBarView::Generated(id) => Some(id),
             SideBarView::Extensions => None,
         }
@@ -445,8 +439,6 @@ impl Workbench {
             TIMELINE_VIEW => self.timeline_pane(window, cx),
             SEARCH_VIEW => self.search_view_pane(window, cx),
             SCM_REPOSITORIES_VIEW => self.scm_repositories_pane(window, cx),
-            super::testing_view::TESTING_VIEW => self.testing_view_pane(window, cx),
-            super::testing_coverage_view::TEST_COVERAGE_VIEW => self.test_coverage_view_pane(cx),
             SCM_CHANGES_VIEW => self.scm_changes_pane(window, cx),
             SCM_HISTORY_VIEW => {
                 let provider = self.active_scm_provider().expect("Graph shows with a history provider");
@@ -570,7 +562,6 @@ impl Workbench {
             SEARCH_CONTAINER => "Search".into(),
             SCM_CONTAINER => "Source Control".into(),
             DEBUG_CONTAINER => "Run and Debug".into(),
-            TESTING_CONTAINER => "Testing".into(),
             _ if is_generated_container(id) => self.generated_container_view(id).map_or_else(String::new, |view| view.name.into()),
             _ => self.panel.views.iter().find(|view| view.id == id).map_or_else(String::new, |view| view.title.into()),
         }
@@ -622,7 +613,7 @@ impl Workbench {
         .detach();
     }
 
-    /// `visibleViewDescriptors`: a panel view whose `when` does not hold (Test Results without results) is left out.
+    /// `visibleViewDescriptors`: a panel view whose `when` does not hold is left out.
     pub(super) fn movable_view_shown(&self, view: &MovableView) -> bool {
         let has_folder = self.folder.as_ref().is_some_and(|tree| !tree.workspace.folders.is_empty());
         // viewContainerModel.ts: a view's hidden state is in the state of the container it is in now.
@@ -684,7 +675,7 @@ impl Workbench {
 
     /// The picks of MoveFocusedViewAction with the separator before each: "New Panel Entry" unless the view is alone
     /// in the panel (likewise the side bars), then each location's containers but the view's own. Extensions rejects
-    /// added views; Testing and the extensions' containers draw only their own (port/notes.md).
+    /// added views; the extensions' containers draw only their own (port/notes.md).
     fn move_destinations(&self, view: &MovableView, current: &'static str) -> Vec<(Option<&'static str>, String, Destination)> {
         let solo = self.views_in(current).len() == 1;
         let current_location = self.container_location(current);
@@ -698,7 +689,7 @@ impl Workbench {
         for (part, separator) in [(Part::SideBar, "Side Bar"), (Part::Panel, "Panel"), (Part::AuxiliaryBar, "Secondary Side Bar")] {
             let mut separator = Some(separator);
             for (_, id, title) in containers.iter().filter(|(location, id, _)| *location == part && *id != current) {
-                let draws_only_own_views = *id == TESTING_CONTAINER || self.tree_views.containers.iter().any(|container| container.id == *id);
+                let draws_only_own_views = self.tree_views.containers.iter().any(|container| container.id == *id);
                 let accepts = !draws_only_own_views || *id == view.default_container;
                 if accepts {
                     picks.push((separator.take(), title.clone(), Destination::Container(id)));
@@ -717,7 +708,6 @@ fn panel_view_icon(container: &str) -> &'static str {
         super::terminal_view::TERMINAL_VIEW_ID => "terminal",
         super::debug_console::DEBUG_PANEL_ID => "debug-console",
         super::comments_view::COMMENTS_VIEW_ID => "comment-discussion",
-        super::testing_view::TEST_RESULTS_VIEW_ID => "checklist",
         super::refactor_preview::REFACTOR_PREVIEW_ID => "lightbulb",
         _ => "window",
     }
@@ -742,7 +732,6 @@ pub(super) fn side_bar_view_of(container: &'static str) -> SideBarView {
         SEARCH_CONTAINER => SideBarView::Search,
         SCM_CONTAINER => SideBarView::Scm,
         DEBUG_CONTAINER => SideBarView::Debug,
-        TESTING_CONTAINER => SideBarView::Testing,
         super::extensions_view::VIEWLET_ID => SideBarView::Extensions,
         other => match pane_container(other) {
             PaneContainer::Contributed(id) => SideBarView::Contributed(id),

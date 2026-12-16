@@ -17,8 +17,7 @@ use super::Workbench;
 use super::extensions_view::VIEWLET_ID as EXTENSIONS_CONTAINER;
 use super::debug_view::{BREAKPOINTS_VIEW, CALL_STACK_VIEW, DEBUG_CONTAINER, LOADED_SCRIPTS_VIEW, VARIABLES_VIEW, WATCH_VIEW};
 use super::notebook_variables::NOTEBOOK_VARIABLES_VIEW;
-use super::testing_view::TESTING_VIEW;
-use super::view_locations::{EXPLORER_CONTAINER, SCM_CONTAINER, SEARCH_CONTAINER, SEARCH_VIEW, TESTING_CONTAINER};
+use super::view_locations::{EXPLORER_CONTAINER, SCM_CONTAINER, SEARCH_CONTAINER, SEARCH_VIEW};
 use super::view_visibility::container_storage_id;
 use crate::split_view::{SashState, SplitView, View};
 
@@ -51,7 +50,7 @@ pub(super) enum PaneContainer {
     Extensions,
     /// A container generated for moved views (view_locations.rs), by its id.
     Generated(&'static str),
-    /// Testing or an extension's `viewsContainers.activitybar` container, by its `workbench.view.extension.<key>` id.
+    /// An extension's `viewsContainers.activitybar` container, by its `workbench.view.extension.<key>` id.
     Contributed(&'static str),
 }
 
@@ -102,7 +101,6 @@ fn view_weight(id: &str) -> f32 {
         "workbench.views.extensions.installed" => 100.,
         "workbench.views.extensions.popular" => 60.,
         VARIABLES_VIEW | SCM_CHANGES_VIEW | SCM_HISTORY_VIEW | "extensions.recommendedList" => 40.,
-        TESTING_VIEW | super::testing_coverage_view::TEST_COVERAGE_VIEW => 80.,
         OUTLINE_VIEW | TIMELINE_VIEW | CALL_STACK_VIEW => 30.,
         WATCH_VIEW => 10.,
         LOADED_SCRIPTS_VIEW | NOTEBOOK_VARIABLES_VIEW => 5.,
@@ -408,14 +406,6 @@ impl Workbench {
             view.restore_sizes(height + bottom_gap, &stored);
         }
         self.layout_extensions_panes(height, cx);
-        // testing.contribution.ts: the Test Explorer's `when` is `testing.providerCount > 0`.
-        let mut testing = if self.testing.controllers.is_empty() { Vec::new() } else { vec![(TESTING_VIEW, false)] };
-        // The Test Coverage view's `when` is `testing.isTestCoverageOpen`, ordered after the Test Explorer.
-        if self.selected_coverage().is_some() {
-            testing.push((super::testing_coverage_view::TEST_COVERAGE_VIEW, false));
-        }
-        testing.extend(self.contributed_panes("test"));
-        self.layout_container(PaneContainer::Contributed(TESTING_CONTAINER), height, testing, cx);
         let side_bar = self.tree_views.containers.iter().filter(|container| container.location == super::layout::Part::SideBar);
         let containers: Vec<_> = side_bar.map(|container| (container.id, self.contributed_panes(&container.key))).collect();
         for (container, own) in containers {
@@ -583,10 +573,9 @@ impl Workbench {
         }
     }
 
-    /// Whether `dragged`'s views can all move into `container`; the port cannot move the Testing views, and the
-    /// Extensions container takes none (`rejectAddedViews`).
+    /// The Extensions container rejects added views (`rejectAddedViews`).
     pub(super) fn can_merge_container(&self, dragged: &str, container: &str) -> bool {
-        dragged != container && container != EXTENSIONS_CONTAINER && dragged != TESTING_CONTAINER && !self.views_in(dragged).is_empty()
+        dragged != container && container != EXTENSIONS_CONTAINER && !self.views_in(dragged).is_empty()
     }
 
     /// A `ViewPaneContainer` in the side bar, laid out by `layout_view_panes`: the composite title, then the panes
@@ -604,8 +593,6 @@ impl Workbench {
                 _ if id == SCM_CHANGES_VIEW => crate::nls::localize_in(id, "Source Control").into_owned(),
                 _ if id == SCM_HISTORY_VIEW => crate::nls::localize_in(id, "Source Control Graph").into_owned(),
                 _ if id == SCM_REPOSITORIES_VIEW => crate::nls::localize_in(id, "Source Control Repositories").into_owned(),
-                // The reference titles Testing with a single view "Testing" (ui-pair contributed-panes.json).
-                _ if container == PaneContainer::Contributed(TESTING_CONTAINER) => container_title.into_owned(),
                 pane_title if pane_title.is_empty() => container_title.into_owned(),
                 pane_title if pane_title == container_title => pane_title.into_owned(),
                 pane_title => format!("{container_title}: {pane_title}"),
@@ -810,7 +797,6 @@ impl Workbench {
             || self.focused_action_bar(window) == Some(id)
             || (id == TIMELINE_VIEW && self.timeline_focus_within(window))
             || (id == OUTLINE_VIEW && self.outline_pane.focus.is_focused(window))
-            || (id == super::testing_view::TESTING_VIEW && (self.testing_view.tree_focus.is_focused(window) || self.testing_view.filter.focus.is_focused(window)))
             || self.setting("workbench.view.alwaysShowHeaderActions") == json!(true);
         // paneview.css: the actions are `display: none` until shown, so they take no room from the title.
         let actions = actions.filter(|_| expanded && (show_actions || self.pane_hovered(container, id, window)));

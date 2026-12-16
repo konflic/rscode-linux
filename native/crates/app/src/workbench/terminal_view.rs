@@ -59,8 +59,6 @@ const SCROLL_WHEEL_SENSITIVITY: f32 = 50.;
 pub struct TerminalView {
     pub(super) focus: FocusHandle,
     pub(super) instances: Vec<TerminalInstance>,
-    /// terminalService.ts `createDetachedTerminal`: read-only terminals without a process, in no group or list.
-    pub(super) detached: Vec<TerminalInstance>,
     /// terminalGroupService.ts groups: each holds instance ids, laid out side by side.
     pub(super) groups: Vec<Group>,
     pub(super) active_group: usize,
@@ -89,7 +87,9 @@ pub struct TerminalView {
     cursor_blinking: bool,
     cursor_blink_off: bool,
     cursor_blink_running: bool,
-    /// The Cmd+trackpad zoom's fraction of a step not applied yet.
+    /// Workbench zoom is relative to the configured size and shared by all terminal panes.
+    pub(super) font_zoom: crate::editor::zoom::EditorZoom,
+    /// The Ctrl+trackpad zoom's fraction of a step not applied yet.
     pub(super) zoom_remainder: f32,
     /// Set once a terminal was created: `terminalHasBeenCreated`.
     has_been_created: bool,
@@ -205,7 +205,6 @@ impl TerminalView {
         TerminalView {
             focus: cx.focus_handle().tab_stop(true),
             instances: Vec::new(),
-            detached: Vec::new(),
             groups: Vec::new(),
             active_group: 0,
             editor_instances: Vec::new(),
@@ -224,6 +223,7 @@ impl TerminalView {
             cursor_blinking: false,
             cursor_blink_off: false,
             cursor_blink_running: false,
+            font_zoom: Default::default(),
             zoom_remainder: 0.,
             find: super::terminal_find::TerminalFind::new(cx),
             has_been_created: false,
@@ -260,30 +260,11 @@ impl TerminalView {
     }
 
     pub(super) fn instance(&self, id: u32) -> Option<&TerminalInstance> {
-        self.instances.iter().chain(&self.detached).find(|instance| instance.id == id)
+        self.instances.iter().find(|instance| instance.id == id)
     }
 
     pub(super) fn instance_mut(&mut self, id: u32) -> Option<&mut TerminalInstance> {
-        self.instances.iter_mut().chain(&mut self.detached).find(|instance| instance.id == id)
-    }
-
-    /// A detached terminal of `rows` by `cols`, its id counting down from `u32::MAX` so the instance ids of the
-    /// terminals stay as upstream's.
-    pub(super) fn create_detached(&mut self, cols: u16, rows: u16, config: Config) -> u32 {
-        let id = u32::MAX - self.detached.len() as u32;
-        let launch = crate::terminal::ShellLaunchConfig { extension_pty: true, hide_from_user: true, ..Default::default() };
-        self.detached.push(TerminalInstance::new(id, launch, cols, rows, config).0);
-        id
-    }
-
-    /// The pane's cell: testResultsOutput.ts attaches a detached terminal with `enableGpu: false`, so its
-    /// DomRenderer cell is the unrounded advance.
-    pub(super) fn pane_metrics(&self, id: u32) -> Option<CellMetrics> {
-        let metrics = self.metrics.clone()?;
-        if !self.detached.iter().any(|instance| instance.id == id) {
-            return Some(metrics);
-        }
-        Some(CellMetrics { cell_width: metrics.dom_cell_width, ..metrics })
+        self.instances.iter_mut().find(|instance| instance.id == id)
     }
 
     pub(super) fn active_instance_mut(&mut self) -> Option<&mut TerminalInstance> {
@@ -1344,10 +1325,9 @@ impl Workbench {
         if keystroke.key == "tab" && self.tab_focus_mode() {
             return false;
         }
-        let mac_option_is_meta = self.setting("terminal.integrated.macOptionIsMeta") == true;
         let Some(instance) = self.terminal_view.active_instance_mut() else { return false };
         let application_cursor = instance.term.mode().contains(TermMode::APP_CURSOR);
-        match keys::evaluate(keystroke, application_cursor, mac_option_is_meta) {
+        match keys::evaluate(keystroke, application_cursor) {
             // A task terminal whose process ended closes on any key (`waitOnExit`).
             KeyResult::Send(_) if instance.waiting_on_exit => {
                 let id = instance.id;
@@ -1362,7 +1342,6 @@ impl Workbench {
             }
             KeyResult::PageUp => instance.scroll(Scroll::PageUp),
             KeyResult::PageDown => instance.scroll(Scroll::PageDown),
-            KeyResult::SelectAll => instance.select_all(),
             KeyResult::None => return false,
         }
         self.sync_terminals_to_host();
@@ -1750,7 +1729,7 @@ impl Workbench {
     /// Lays out and paints one pane: the instance takes the columns and rows its pane fits (`_evaluateColsAndRows`).
     fn paint_terminal_pane(&mut self, id: u32, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.terminal_metrics(window);
-        let metrics = self.terminal_view.pane_metrics(id).expect("measured above");
+        let metrics = self.terminal_view.metrics.clone().expect("measured above");
         let scrollbar_width = self.terminal_scrollbar_width();
         let sticky_look = self.terminal_sticky_look(id);
         let colors = if self.terminal_view.editor_instances.contains(&id) { TerminalColors::in_editor(&self.theme) } else { TerminalColors::new(&self.theme) };
@@ -1791,14 +1770,12 @@ impl Workbench {
         let fixed_cols = self.terminal_view.instance(id).and_then(|instance| instance.fixed_cols);
         // `_evaluateColsAndRows`: a fixed width leaves 5px for its horizontal scroll bar.
         let scroll_bar_height = if fixed_cols.is_some() { 5. } else { 0. };
-        let detached = self.terminal_view.detached.iter().any(|instance| instance.id == id);
-        let padded = self.setting("workbench.experimental.modernUI") == true && !self.terminal_view.editor_instances.contains(&id) && !detached;
+        let padded = self.setting("workbench.experimental.modernUI") == true && !self.terminal_view.editor_instances.contains(&id);
         let padding_block = if padded { grid::PADDING_BLOCK } else { 0. };
         let pane_height = f32::from(bounds.size.height);
         let (fitted_cols, rows) = metrics.grid_size(f32::from(bounds.size.width) - GUTTER - scrollbar_width, pane_height - 2. * padding_block - scroll_bar_height);
         // terminal.css bottom aligns `.xterm`; a `.fixed-dims` one is static and a modernUI panel one sits at `top: 0`.
-        // A detached terminal's `.xterm` sits at the top of the element it attaches to.
-        let grid_top = if padded || fixed_cols.is_some() || detached { padding_block } else { pane_height - rows as f32 * metrics.cell_height };
+        let grid_top = if padded || fixed_cols.is_some() { padding_block } else { pane_height - rows as f32 * metrics.cell_height };
         let cols = fixed_cols.unwrap_or(fitted_cols);
         let config = self.terminal_config();
         let Some(instance) = self.terminal_view.instance_mut(id) else { return };
@@ -1828,7 +1805,7 @@ impl Workbench {
                 grid::paint_horizontal_scrollbar(bounds, xterm_bounds, &look, window);
             }
         });
-        if resized && !detached {
+        if resized {
             self.terminal_resized(id);
             self.show_resize_overlay(id, cx);
         }
@@ -1861,7 +1838,7 @@ impl Workbench {
             _ => self.global_editor_option(&super::editor_options::FONT_FAMILY),
         };
         let family = super::editor_view::font_info::resolve_family(&family, window);
-        let font_size = self.setting("terminal.integrated.fontSize").as_f64().unwrap_or(12.) as f32;
+        let font_size = self.terminal_font_size();
         let line_height = self.setting("terminal.integrated.lineHeight").as_f64().unwrap_or(1.) as f32;
         let letter_spacing = self.setting("terminal.integrated.letterSpacing").as_f64().unwrap_or(0.) as f32;
         let weight = |key: &str, fallback: FontWeight| match self.setting(key) {
@@ -1935,8 +1912,8 @@ impl Workbench {
         self.hide_terminal_suggest(false);
         window.focus(&self.terminal_view.focus, cx);
         cx.stop_propagation();
-        let force_selection = event.modifiers.alt && self.setting("terminal.integrated.macOptionClickForcesSelection") == true;
-        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.pane_metrics(id)) else { return };
+        let force_selection = event.modifiers.shift;
+        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.metrics.clone()) else { return };
         let Some(instance) = self.terminal_view.instance_mut(id) else { return };
         let (row, column, side) = grid::cell_at(bounds, event.position, instance, &metrics);
         let link_modifier = self.terminal_link_modifier(event.modifiers);
@@ -1993,7 +1970,7 @@ impl Workbench {
     }
 
     fn terminal_mouse_move(&mut self, id: u32, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.pane_metrics(id)) else { return };
+        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.metrics.clone()) else { return };
         let selecting = self.terminal_view.selecting == Some(id) && event.pressed_button == Some(MouseButton::Left);
         let show_command_guide = self.setting("terminal.integrated.shellIntegration.showCommandGuide") != false;
         let Some(instance) = self.terminal_view.instance(id) else { return };
@@ -2028,7 +2005,7 @@ impl Workbench {
     fn terminal_mouse_up(&mut self, id: u32, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let was_selecting = self.terminal_view.selecting.take() == Some(id);
         let copy_on_selection = self.setting("terminal.integrated.copyOnSelection") == true;
-        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.pane_metrics(id)) else { return };
+        let (Some(bounds), Some(metrics)) = (self.terminal_view.pane_bounds.get(&id).copied(), self.terminal_view.metrics.clone()) else { return };
         let Some(instance) = self.terminal_view.instance_mut(id) else { return };
         if was_selecting {
             if copy_on_selection && let Some(text) = instance.selection_text() {

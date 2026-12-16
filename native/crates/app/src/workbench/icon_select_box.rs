@@ -1,30 +1,14 @@
-//! base/browser/ui/icons/iconSelectBox.ts `IconSelectBox` and workbench/services/userDataProfile/browser/iconSelectBox.ts
-//! `WorkbenchIconSelectBox`: the "Search icons" input over a grid of icons. The Profiles editor's `ProfileIconRenderer`
-//! shows userDataProfileIcons.ts `ICONS` in a sticky hover below the profile's icon; iconPicker.ts `IconPicker` (Terminal:
-//! Change Icon) shows every codicon in a quick widget, with the focused icon's name and a reset button.
+//! Searchable icon grid for terminal customization.
 
-use std::cell::Cell;
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::LazyLock;
 
-use gpui::{AnyElement, Bounds, Context, FocusHandle, Keystroke, Pixels, ScrollHandle, Size, Window, div, point, prelude::*, px};
+use gpui::{AnyElement, Context, FocusHandle, Keystroke, ScrollHandle, Window, div, prelude::*, px};
 
 use super::Workbench;
-use super::hover::{HoverOptions, layout_hover};
 use super::input_box_view::{InputId, InputLook, InputView};
 use crate::commands::Outcome;
 use crate::input_box::InputBox;
-
-/// userDataProfileIcons.ts `ICONS`, as codicon ids.
-pub const ICONS: [&str; 83] = [
-    "vm", "server", "record-keys", "device-mobile", "watch", "vr", "piano", "ruby", "code", "coffee", "snake", "project", "window", "library", "extensions", "terminal",
-    "terminal-debian", "terminal-linux", "terminal-ubuntu", "beaker", "package", "cloud", "book", "globe", "database", "notebook", "robot", "game", "chip", "music",
-    "remote-explorer", "github", "azure", "vscode", "copilot", "gift", "send", "bookmark", "briefcase", "megaphone", "comment", "telescope", "credit-card", "map",
-    "device-camera-video", "unmute", "law", "graph-line", "heart", "home", "inbox", "mortar-board", "rocket", "magnet", "lock", "milestone", "tag", "pulse",
-    "radio-tower", "smiley", "zap", "squirrel", "symbol-color", "mail", "key", "pie-chart", "organization", "preview", "wand", "star-empty", "lightbulb",
-    "symbol-ruler", "dashboard", "calendar", "shield", "verified", "debug", "flame", "compass", "paintcan", "archive", "mic", "jersey",
-];
 
 /// iconPicker.ts `pickIcons`' icons: the codicons but `blank`, one id per font character, from
 /// port/tools/gen-icon-registry.ts.
@@ -33,12 +17,6 @@ static PICKER_ICONS: LazyLock<Vec<String>> = LazyLock::new(|| serde_json::from_s
 /// codiconsMetadata.ts' search terms by codicon id, from port/tools/gen-icon-registry.ts.
 static SEARCH_TERMS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| serde_json::from_str(include_str!("../icon_search_terms.json")).expect("icon_search_terms.json maps ids to terms"));
 
-/// userDataProfileIcons.ts `DEFAULT_ICON` (`settings-view-bar-icon`, drawn as the settings gear).
-pub const DEFAULT_ICON: &str = "settings-view-bar-icon";
-
-/// `ProfileIconRenderer`'s `iconSelectBox.layout(new Dimension(486, 292))`.
-const WIDTH: f32 = 486.;
-const HEIGHT: f32 = 292.;
 /// `IconPicker`'s `grid.layout(new Dimension(width, 300))`.
 const PICKER_HEIGHT: f32 = 300.;
 /// `iconContainerWidth` and `iconContainerHeight`.
@@ -46,12 +24,10 @@ const ICON_BOX: f32 = 36.;
 /// codicon.css sets the glyph's own 16px over `.icon-container`'s 20px.
 const GLYPH_SIZE: f32 = 16.;
 
-/// What the picker sets the icon of: an existing profile by id, the new profile form, a terminal instance, or the
+/// What the picker sets the icon of: a terminal instance or the
 /// terminal of the appearance panel's More Icons, which keeps the picker open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum IconTarget {
-    Profile(String),
-    NewProfile,
     Terminal(u32),
     Appearance(u32),
 }
@@ -100,10 +76,7 @@ pub(super) fn grid(width: f32, size: f32, gap: f32) -> Grid {
 impl IconSelectBox {
     /// `clearInput` then `focus`: every icon, the first one focused, the input focused.
     pub fn new(target: IconTarget) -> Self {
-        let icons = match target {
-            IconTarget::Terminal(_) | IconTarget::Appearance(_) => PICKER_ICONS.iter().map(String::as_str).collect(),
-            IconTarget::Profile(_) | IconTarget::NewProfile => ICONS.to_vec(),
-        };
+        let icons: Vec<_> = PICKER_ICONS.iter().map(String::as_str).collect();
         IconSelectBox { target, search: InputBox::new(String::new()), search_view: InputView::default(), rendered: icons.clone(), icons, focused: Some(0), grid_focused: false, scroll: ScrollHandle::new() }
     }
 
@@ -187,7 +160,6 @@ impl IconSelectBox {
     fn key_action(&self, keystroke: &Keystroke) -> Option<KeyAction> {
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
-        // ProfileIconRenderer's own listener on the box, and the quick widget's Escape, close the picker.
         if key == "escape" && !modifiers.modified() {
             return Some(KeyAction::Close);
         }
@@ -264,18 +236,13 @@ impl Workbench {
         cx.notify();
     }
 
-    /// The picker closes: the Profiles editor takes the focus back, a terminal's quick widget hides.
+    /// Closing a terminal picker hides its quick widget.
     pub(super) fn hide_icon_select_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(picker) = self.icon_select.picker.take() else { return };
         match picker.target {
             IconTarget::Terminal(_) => {
                 if let Some(id) = self.quick_inputs.find_id(|owner| matches!(owner, crate::main_thread_quick_open::Owner::Terminal(super::terminal_view::TerminalInput::Icon))) {
                     self.dispose_quick_input(id, window, cx);
-                }
-            }
-            IconTarget::Profile(_) | IconTarget::NewProfile => {
-                if let Some(focus) = self.user_data_profiles.editor.focus.clone() {
-                    window.focus(&focus, cx);
                 }
             }
             IconTarget::Appearance(_) => {}
@@ -305,7 +272,7 @@ impl Workbench {
         match self.icon_select.picker.as_ref().map(|picker| &picker.target) {
             Some(IconTarget::Terminal(_)) => grid(super::quick_input_view::widget_width(f32::from(window.viewport_size().width)), ICON_BOX, 0.),
             Some(IconTarget::Appearance(_)) => super::appearance_customization::icon_grid(),
-            _ => grid(WIDTH, ICON_BOX, 0.),
+            None => grid(0., ICON_BOX, 0.),
         }
     }
 
@@ -355,42 +322,9 @@ impl Workbench {
             return self.apply_terminal_appearance(id, super::appearance_customization::Row::Icon, icon, cx);
         }
         self.hide_icon_select_box(window, cx);
-        match (target, icon) {
-            (IconTarget::Terminal(id), icon) => self.set_terminal_icon(id, icon.map(str::to_owned), cx),
-            (target, Some(icon)) => self.set_profile_icon(&target, icon, cx),
-            (_, None) => {}
+        if let IconTarget::Terminal(id) = target {
+            self.set_terminal_icon(id, icon.map(str::to_owned), cx);
         }
-    }
-
-    /// The sticky hover with the picker, below `target` with its pointer, over the modal editor.
-    pub(super) fn icon_select_box_widget(&self, target: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let picker = self.icon_select.picker.as_ref().filter(|picker| matches!(picker.target, IconTarget::Profile(_) | IconTarget::NewProfile))?;
-        let viewport = window.viewport_size();
-        let target = Bounds { origin: point(f32::from(target.origin.x), f32::from(target.origin.y)), size: Size { width: f32::from(target.size.width), height: f32::from(target.size.height) } };
-        // The 1px hover border around the 486x292 box.
-        let size = Size { width: WIDTH + 2., height: HEIGHT + 2. };
-        let layout = layout_hover(Size { width: f32::from(viewport.width), height: f32::from(viewport.height) }, target, size, &HoverOptions::sticky_below(), None);
-        let high_contrast = self.theme.kind.is_high_contrast();
-        let radius = 3.;
-        let panel = div()
-            .id("icon-select-box")
-            .absolute()
-            .left(px(layout.origin.x))
-            .top(px(layout.origin.y))
-            .w(px(size.width))
-            .h(px(size.height))
-            .border_1()
-            .border_color(self.color("editorHoverWidget.border"))
-            .rounded(px(radius))
-            .text_color(self.color("editorHoverWidget.foreground"))
-            .when(high_contrast, |panel| panel.bg(self.color("editorHoverWidget.background")))
-            .when(!high_contrast, |panel| panel.child(self.frosted_glass("editorHoverWidget.background", radius)))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            // A sticky hover hides on a mouse down outside it.
-            .on_mouse_down_out(cx.listener(|workbench, _, window, cx| workbench.hide_icon_select_box(window, cx)))
-            .child(div().relative().mx(px(15.)).my(px(10.)).flex().flex_col().child(self.icon_select_search(window, cx)).child(self.icon_grid(picker, grid(WIDTH, ICON_BOX, 0.), HEIGHT - 40., window, cx)));
-        let caret = layout.pointer.map(|offset| self.hover_pointer(layout.side, layout.origin, size, offset));
-        Some(div().absolute().inset_0().child(panel).children(caret).into_any_element())
     }
 
     /// `IconPicker`'s `picker.widget`: the box `width` wide with the focused icon's name, then the reset button.
@@ -482,33 +416,6 @@ impl Workbench {
             icons = icons.child(cell);
         }
         self.scrollable("icon-select-icons", Some(&picker.scroll), icons, cx).h(px(height))
-    }
-
-    /// The Icon row of a profile that is not the default one: the icon that opens the picker, and its description.
-    pub(super) fn profile_icon_row(&self, icon: Option<&str>, target: IconTarget, bounds: Rc<Cell<Bounds<Pixels>>>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let foreground = self.color("foreground");
-        let button = self
-            .icon(profile_icon_file(icon), 20., 16., foreground)
-            .id("profile-icon")
-            .mr(px(4.))
-            .rounded(px(5.))
-            .cursor_pointer()
-            .hover(|button| button.bg(self.color("toolbar.hoverBackground")))
-            .child(super::output_view::bounds_tracker(bounds))
-            .child(self.hover_target("profile-icon-hover", super::hover::HoverContent::Text("Click to change icon".into()), HoverOptions::element()))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |workbench, _, window, cx| workbench.show_icon_select_box(target.clone(), window, cx)));
-        div().flex().items_center().line_height(px(22.)).child(button).child(div().mt(px(-1.)).opacity(0.9).child("Profile icon to be shown in the activity bar"))
-    }
-}
-
-/// The codicon file of a profile icon id: `DEFAULT_ICON` and a missing icon draw the settings gear, `zap` shares
-/// `symbol-event`'s glyph (codiconsLibrary.ts).
-pub fn profile_icon_file(icon: Option<&str>) -> &str {
-    match icon {
-        None | Some(DEFAULT_ICON) => "settings-gear",
-        Some("zap") => "symbol-event",
-        Some(icon) => icon,
     }
 }
 

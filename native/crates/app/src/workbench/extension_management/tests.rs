@@ -216,25 +216,25 @@ fn sent_deltas(messages: &Receiver<HostMessage>) -> Vec<(Vec<String>, Vec<String
 fn extensions_installed_by_another_source_start_and_stop(cx: &mut TestAppContext) {
     let (fixture, workbench, cx) = workbench_on_gallery("extensions-watcher", &[], cx);
     let cli = UserExtensions::new(fixture.dir.join("extensions"), &crate::VERSION);
-    workbench.update(cx, |workbench, _| workbench.extensions_viewlet.user = Some(cli.clone_for_profile()));
+    workbench.update(cx, |workbench, _| workbench.extensions_viewlet.user = Some(cli.clone()));
     let vsix = write_vsix(&fixture.dir, &[], &[]);
     let changed = vec![Change { path: cli.extensions_file.clone(), kind: ChangeType::Updated }];
 
     let installed = cli.install_vsix(&vsix).unwrap();
-    workbench.update(cx, |workbench, cx| workbench.profile_extensions_changed(&changed, cx));
+    workbench.update(cx, |workbench, cx| workbench.user_extensions_changed(&changed, cx));
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     assert_eq!(sent_deltas(&fixture.messages), [(vec!["a.root".to_owned()], Vec::new())]);
 
     workbench.update(cx, |workbench, cx| {
         workbench.extensions = vec![installed];
-        drop(workbench.apply_profile_extensions(cx));
+        drop(workbench.apply_user_extensions(cx));
     });
     cx.run_until_parked();
     assert_eq!(sent_deltas(&fixture.messages), []);
 
     cli.uninstall("a.root").unwrap();
-    workbench.update(cx, |workbench, cx| workbench.profile_extensions_changed(&changed, cx));
+    workbench.update(cx, |workbench, cx| workbench.user_extensions_changed(&changed, cx));
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     assert_eq!(sent_deltas(&fixture.messages), [(Vec::new(), vec!["a.root".to_owned()])]);

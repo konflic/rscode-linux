@@ -93,8 +93,7 @@ impl Workbench {
         .detach();
     }
 
-    /// keybindingService.ts `UserKeybindings.watch`: the folder of the profile's keybindings.json, which may not exist
-    /// yet; a profile switch watches the new one.
+    /// keybindingService.ts `UserKeybindings.watch`: watch the user folder even before keybindings.json exists.
     pub(super) fn watch_user_keybindings(&mut self) {
         let (Some(watcher), Some(user_file)) = (self.keybindings.watcher.as_mut(), &self.keybindings.user_file) else { return };
         watcher.unwatch(0);
@@ -594,7 +593,6 @@ impl Workbench {
         self.action_widget_context(&mut context);
         self.problems_context(window, &mut context);
         self.comments_filter_context(window, &mut context);
-        self.testing_filter_context(window, &mut context);
         self.view_containers_context(&mut context);
         self.refactor_preview_context(&mut context);
         self.modal_group_context(window, &mut context);
@@ -672,7 +670,6 @@ impl Workbench {
             self.goto_symbol_context(&mut context);
             self.references_peek_context(window, &mut context);
             self.hierarchy_peek_context(editor, window, &mut context);
-            self.testing_peek_context(editor, &mut context);
             self.debug_hover_context(window, &mut context);
             context.insert("editorHoverVisible".into(), json!(self.content_hover_visible()));
             context.insert("editorHoverFocused".into(), json!(self.content_hover_focused(window)));
@@ -745,7 +742,7 @@ impl Workbench {
             SideBarView::Search => self.search_context(window, &mut context),
             SideBarView::Scm => {}
             SideBarView::Extensions => self.extensions_context(true, window, &mut context),
-            SideBarView::Debug | SideBarView::Testing | SideBarView::Contributed(_) | SideBarView::Generated(_) => {}
+            SideBarView::Debug | SideBarView::Contributed(_) | SideBarView::Generated(_) => {}
         }
         if self.container_location(super::extensions_view::VIEWLET_ID) != super::layout::Part::SideBar {
             self.extensions_context(false, window, &mut context);
@@ -758,9 +755,6 @@ impl Workbench {
         }
         self.scm_key_context(window, &mut context);
         self.debug_context(window, &mut context);
-        self.testing_service_context(&mut context);
-        self.testing_results_list_context(window, &mut context);
-        self.testing_continuous_context(&mut context);
         self.keybindings_editor_context(window, &mut context);
         self.settings_editor_context(window, &mut context);
         self.search_editor_context(window, &mut context);

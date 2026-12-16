@@ -77,7 +77,6 @@ const MODAL_ALLOWED_COMMANDS: &[&str] = &[
     "workbench.action.openSettings2",
     "workbench.action.openSettingsJson",
     "workbench.action.openGlobalSettings",
-    "workbench.action.openApplicationSettingsJson",
     "workbench.action.openRawDefaultSettings",
     "workbench.action.openWorkspaceSettings",
     "workbench.action.openWorkspaceSettingsFile",
@@ -899,7 +898,6 @@ impl Workbench {
         let (width, height) = size.get();
         let (focus, pane) = match path.to_str() {
             Some(super::modal_editor_group::SETTINGS_EDITOR_PATH) => (self.settings_editor.modal_focus.clone(), self.settings_editor_pane(width, height, window, cx)),
-            Some(super::modal_editor_group::PROFILES_EDITOR_PATH) => self.profiles_editor_part(width, height, window, cx),
             Some(super::modal_editor_group::WORKSPACE_TRUST_EDITOR_PATH) => self.workspace_trust_editor_part(window, cx),
             _ => (self.keybindings_editor.modal_focus.clone(), self.keybindings_editor_pane(width, height, window, cx).into_any_element()),
         };

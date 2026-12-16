@@ -132,7 +132,7 @@ mod tests {
         settings.set_registry(Registry::with_extensions(&[("port.ext", &package)]));
         let event = schema_changes(&before, &schema_contents(&settings)).unwrap();
         let paths: Vec<&str> = event["changed"].as_array().unwrap().iter().map(|uri| uri["path"].as_str().unwrap()).collect();
-        assert_eq!(paths, ["/workbench-colors", "/settings/default", "/settings/user", "/settings/profile", "/settings/machine", "/settings/workspace", "/settings/folder", "/settings/configurationDefaults"]);
+        assert_eq!(paths, ["/workbench-colors", "/settings/default", "/settings/user", "/settings/machine", "/settings/workspace", "/settings/folder", "/settings/configurationDefaults"]);
         assert_eq!(event["changed"][0]["authority"], "schemas");
     }
 }

@@ -1,4 +1,4 @@
-use super::{GLYPH_SIZE, ICONS, IconSelectBox, IconTarget, KeyAction};
+use super::{GLYPH_SIZE, PICKER_ICONS, IconSelectBox, IconTarget, KeyAction};
 
 fn key(picker: &IconSelectBox, key: &str) -> Option<KeyAction> {
     picker.key_action(&crate::parse_keystroke(key).unwrap())
@@ -6,14 +6,13 @@ fn key(picker: &IconSelectBox, key: &str) -> Option<KeyAction> {
 
 #[test]
 fn the_search_keeps_icons_whose_id_contains_it_and_the_focused_icon() {
-    let mut picker = IconSelectBox::new(IconTarget::NewProfile);
-    assert_eq!(picker.rendered.len(), ICONS.len());
-    picker.focus_icon(16);
-    assert_eq!(picker.rendered[16], "terminal-debian");
+    let mut picker = IconSelectBox::new(IconTarget::Terminal(1));
+    assert_eq!(picker.rendered.len(), PICKER_ICONS.len());
+    picker.focus_icon(picker.rendered.iter().position(|icon| *icon == "terminal-debian").unwrap() as isize);
     picker.search = crate::input_box::InputBox::new("TERMINAL".into());
     picker.filter();
-    assert_eq!(picker.rendered, ["terminal", "terminal-debian", "terminal-linux", "terminal-ubuntu"]);
-    assert_eq!(picker.focused, Some(1));
+    assert!(picker.rendered.contains(&"terminal"));
+    assert_eq!(picker.rendered[picker.focused.unwrap()], "terminal-debian");
     picker.search = crate::input_box::InputBox::new("nothing".into());
     picker.filter();
     assert!(picker.rendered.is_empty());
@@ -22,7 +21,7 @@ fn the_search_keeps_icons_whose_id_contains_it_and_the_focused_icon() {
 
 #[test]
 fn rows_move_twelve_icons_and_leave_the_grid_for_the_input_from_the_first_row() {
-    let mut picker = IconSelectBox::new(IconTarget::NewProfile);
+    let mut picker = IconSelectBox::new(IconTarget::Terminal(1));
     picker.focus_next_row(12);
     assert!(picker.grid_focused);
     assert_eq!(picker.focused, Some(0));
@@ -30,9 +29,9 @@ fn rows_move_twelve_icons_and_leave_the_grid_for_the_input_from_the_first_row() 
     assert_eq!(picker.focused, Some(12));
     picker.focus_last();
     picker.focus_next_row(12);
-    assert_eq!(picker.focused, Some(82));
+    assert_eq!(picker.focused, Some(picker.rendered.len() - 1));
     picker.focus_previous_row(12);
-    assert_eq!(picker.focused, Some(70));
+    assert_eq!(picker.focused, Some(picker.rendered.len() - 13));
     picker.focus_first();
     picker.focus_previous();
     assert_eq!(picker.focused, Some(0));
@@ -42,7 +41,7 @@ fn rows_move_twelve_icons_and_leave_the_grid_for_the_input_from_the_first_row() 
 
 #[test]
 fn the_input_keeps_its_caret_keys_and_the_grid_takes_the_arrows() {
-    let mut picker = IconSelectBox::new(IconTarget::NewProfile);
+    let mut picker = IconSelectBox::new(IconTarget::Terminal(1));
     assert_eq!(key(&picker, "left"), None);
     assert_eq!(key(&picker, "a"), None);
     assert_eq!(key(&picker, "down"), Some(KeyAction::NextRow));
@@ -78,12 +77,12 @@ fn the_search_matches_codicon_metadata() {
 /// that codicon's terms.
 #[test]
 fn a_registered_icon_takes_its_codicons_search_terms() {
-    let mut picker = IconSelectBox::new(IconTarget::NewProfile);
-    picker.icons = vec![super::DEFAULT_ICON, "vm"];
+    let mut picker = IconSelectBox::new(IconTarget::Terminal(1));
+    picker.icons = vec!["settings-view-bar-icon", "vm"];
     for value in ["preferences", "gear"] {
         picker.search = crate::input_box::InputBox::new(value.into());
         picker.filter();
-        assert_eq!(picker.rendered, [super::DEFAULT_ICON], "{value}");
+        assert_eq!(picker.rendered, ["settings-view-bar-icon"], "{value}");
     }
 }
 

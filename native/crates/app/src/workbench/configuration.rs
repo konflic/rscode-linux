@@ -52,7 +52,7 @@ impl Workbench {
     }
 
     /// Watches the folder of each settings file, or the folder above it while it is missing (a folder's `.vscode`), so
-    /// its creation is seen; runs again when a profile switch or a folder change moves the files.
+    /// its creation is seen; runs again when a folder change moves the files.
     pub(super) fn sync_settings_watches(&mut self) {
         let files = self.settings.lock().unwrap().watched_files();
         let mut folders = BTreeSet::new();
@@ -169,7 +169,7 @@ impl Workbench {
             return;
         }
         tree.forget_provider_children();
-        let in_config = |path: &str| config::service::FOLDER_CONFIG_DIRS.iter().any(|dir| path.contains(&format!("/{dir}/")));
+        let in_config = |path: &str| path.contains("/.vscode/");
         if path.is_none_or(in_config) {
             self.read_provider_folder_settings(cx);
         }

@@ -59,7 +59,7 @@ pub struct Import {
 }
 
 /// Setting prefixes of removed features.
-const REMOVED_SETTINGS: [&str; 16] = [
+const REMOVED_SETTINGS: [&str; 18] = [
     "chat.",
     "inlineChat.",
     "github.copilot",
@@ -76,6 +76,8 @@ const REMOVED_SETTINGS: [&str; 16] = [
     "aiFeatures.",
     "notebook.experimental.generate",
     "workbench.settings.showAISearchToggle",
+    "workbench.settings.applyToAllProfiles",
+    "window.newWindowProfile",
 ];
 
 /// Extension id prefixes of removed features: AI, remote, Live Share and the editors' own extensions.
@@ -207,15 +209,15 @@ pub struct Written {
     pub snippets: usize,
 }
 
-/// The profile files the import writes.
+/// The global user files the import writes.
 pub struct Target<'a> {
     pub settings: &'a Path,
     pub keybindings: &'a Path,
     pub snippets_home: &'a Path,
 }
 
-/// Writes `import` into the profile: each setting set in its settings.json (comments and other settings kept),
-/// the keybindings not there yet appended, the snippet files the profile does not have copied.
+/// Writes `import` into user settings: each setting set in its settings.json (comments and other settings kept),
+/// the keybindings not there yet appended, the snippet files the user does not have copied.
 pub fn write(import: &Import, target: &Target, configuration: &Configuration) -> Result<Written, String> {
     let mut written = Written::default();
     if !import.settings.is_empty() {

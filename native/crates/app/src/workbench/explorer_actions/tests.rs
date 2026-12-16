@@ -1211,7 +1211,7 @@ fn the_context_menu_hands_a_root_its_uri(cx: &mut TestAppContext) {
     let roots = vec![vfs_folder, WorkspaceFolder::file(dir.join("local"), "local".into())];
     let (workbench, host, window_cx) = command_explorer(Workspace { file: Some(dir.join("w.code-workspace")), folders: roots, transient: false }, cx);
     let second_row = point(px(120.), px(129.));
-    for (row, modifiers) in [(first_row, Modifiers::none()), (second_row, Modifiers::command())] {
+    for (row, modifiers) in [(first_row, Modifiers::none()), (second_row, Modifiers::control())] {
         window_cx.simulate_mouse_down(row, MouseButton::Left, modifiers);
         window_cx.simulate_mouse_up(row, MouseButton::Left, modifiers);
     }

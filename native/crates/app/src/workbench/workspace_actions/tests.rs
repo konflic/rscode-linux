@@ -290,21 +290,6 @@ fn new_window_with_reuse_empties_this_window(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// workspaceCommands.ts forwards `forceProfile` and `forceTempProfile` to windowsMainService.ts
-/// `resolveProfileForBrowserWindow`: the window the folder opens in gets that profile, a new one or this one replaced.
-#[gpui::test]
-fn open_folder_opens_its_window_with_the_forced_profile(cx: &mut TestAppContext) {
-    let (dir, workbench, cx) = workbench_with("profile", "{}", cx);
-    std::fs::create_dir_all(dir.join("other")).unwrap();
-    run(&workbench, cx, "vscode.openFolder", vec![uri(&dir.join("project")), json!({ "forceNewWindow": true, "forceProfile": "Work" })]).unwrap();
-    run(&workbench, cx, "vscode.openFolder", vec![uri(&dir.join("other")), json!({ "forceReuseWindow": true, "forceTempProfile": true })]).unwrap();
-    let windows: Vec<_> = cx.windows().into_iter().filter_map(|handle| handle.downcast::<Workbench>()).collect();
-    let mut profiles: Vec<_> = windows.into_iter().filter_map(|handle| handle.read_with(cx, |workbench, _| (workbench.workspace_location(), workbench.cli_profile.name.clone(), workbench.cli_profile.temp)).ok()).collect();
-    profiles.sort();
-    assert_eq!(profiles, [(Some(dir.join("other")), None, true), (Some(dir.join("project")), Some("Work".to_owned()), false)]);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// `noRecentEntry` (windowsMainService.ts `open` `addRecentlyOpened`): the files `vscode.openFolder` opens stay out of
 /// the recently opened.
 #[gpui::test]

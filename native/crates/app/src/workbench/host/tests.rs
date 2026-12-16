@@ -105,7 +105,7 @@ fn an_extension_development_window_closes_when_its_current_host_exits(cx: &mut T
 }
 
 /// abstractExtensionService.ts `_doStopExtensionHosts` disposes the host's manager, whose exit then fires nothing: the
-/// exit of a host stopped for a profile switch or a workspace does not close an extension development window.
+/// exit of a host stopped for a workspace does not close an extension development window.
 #[gpui::test]
 fn the_exit_of_a_stopped_host_leaves_an_extension_development_window_open(cx: &mut TestAppContext) {
     let (workbench, window) = empty_window(cx);
@@ -214,8 +214,7 @@ pub(crate) fn open_request_window(request: crate::WindowRequest, cx: &mut gpui::
             workbench.extension_development = request.development.is_some();
             workbench.development = request.development;
             workbench.extension_host_debug = request.host_debug;
-            // main.rs `open_window` resolves the window's profile from it.
-            workbench.cli_profile = request.profile;
+            workbench.cli_session = request.cli_session;
             workbench
         })
     });

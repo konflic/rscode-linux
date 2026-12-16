@@ -1,4 +1,4 @@
-//! xterm.js `evaluateKeyboardEvent` (common/input/Keyboard.ts) for macOS with `macOptionIsMeta` off: the bytes a key
+//! xterm.js `evaluateKeyboardEvent` (common/input/Keyboard.ts) on Linux: the bytes a key
 //! press sends to the shell, or a scroll the terminal does itself.
 
 use gpui::Keystroke;
@@ -10,22 +10,12 @@ pub enum KeyResult {
     Send(String),
     PageUp,
     PageDown,
-    SelectAll,
-    /// The key sends nothing: a command key, or a modifier combination xterm.js ignores.
+    /// The key sends nothing: a Super shortcut, or a modifier combination xterm.js ignores.
     None,
 }
 
-pub fn evaluate(keystroke: &Keystroke, application_cursor: bool, mac_option_is_meta: bool) -> KeyResult {
+pub fn evaluate(keystroke: &Keystroke, application_cursor: bool) -> KeyResult {
     let m = &keystroke.modifiers;
-    // CoreBrowserTerminal.ts `_isThirdLevelShift`: Option without Ctrl or Cmd on a key past keyCode 47 is left to
-    // keypress, which types the key's character; a key without one (F1 to F12) sends nothing and reaches the workbench.
-    let below_key_code_48 = matches!(keystroke.key.as_str(), "backspace" | "tab" | "enter" | "escape" | "space" | "pageup" | "pagedown" | "end" | "home" | "left" | "up" | "right" | "down" | "insert" | "delete");
-    if !mac_option_is_meta && m.alt && !m.control && !m.platform && !below_key_code_48 {
-        return match keystroke.key_char.as_deref() {
-            Some(text) if !text.is_empty() => KeyResult::Send(text.into()),
-            _ => KeyResult::None,
-        };
-    }
     let modifiers = m.shift as u8 | (m.alt as u8) << 1 | (m.control as u8) << 2 | (m.platform as u8) << 3;
     let csi = |final_byte: &str| -> String {
         match modifiers {
@@ -96,12 +86,12 @@ pub fn evaluate(keystroke: &Keystroke, application_cursor: bool, mac_option_is_m
         "f10" => tilde(21),
         "f11" => tilde(23),
         "f12" => tilde(24),
-        key => evaluate_character(keystroke, key, mac_option_is_meta),
+        key => evaluate_character(keystroke, key),
     }
 }
 
 /// The `default:` branch: control characters, meta prefixes and printable keys.
-fn evaluate_character(keystroke: &Keystroke, key: &str, mac_option_is_meta: bool) -> KeyResult {
+fn evaluate_character(keystroke: &Keystroke, key: &str) -> KeyResult {
     let m = &keystroke.modifiers;
     let single = key.chars().next().filter(|_| key.chars().count() == 1);
     if m.control && !m.shift && !m.alt && !m.platform {
@@ -118,7 +108,7 @@ fn evaluate_character(keystroke: &Keystroke, key: &str, mac_option_is_meta: bool
         };
         return KeyResult::Send((byte as char).to_string());
     }
-    if mac_option_is_meta && m.alt && !m.platform {
+    if m.alt && !m.platform {
         if key == "space" {
             return KeyResult::Send(format!("{ESC}{}", if m.control { "\0" } else { " " }));
         }
@@ -128,9 +118,6 @@ fn evaluate_character(keystroke: &Keystroke, key: &str, mac_option_is_meta: bool
             Some(character) => KeyResult::Send(format!("{ESC}{}", if m.shift { shifted(character) } else { character })),
             None => KeyResult::None,
         };
-    }
-    if m.platform && !m.alt && !m.control && !m.shift {
-        return if key == "a" { KeyResult::SelectAll } else { KeyResult::None };
     }
     if m.control && m.shift {
         return match key {
@@ -143,7 +130,7 @@ fn evaluate_character(keystroke: &Keystroke, key: &str, mac_option_is_meta: bool
     if m.control || m.platform {
         return KeyResult::None;
     }
-    // The keypress/input path: the character the key (with Shift or Option) types.
+    // The keypress/input path: the character the key (with Shift) types.
     match keystroke.key_char.as_deref() {
         Some(text) if !text.is_empty() => KeyResult::Send(text.into()),
         _ if key == "space" => KeyResult::Send(" ".into()),
@@ -167,7 +154,7 @@ mod tests {
             let character = if keystroke.modifiers.shift { keystroke.key.to_uppercase() } else { keystroke.key.clone() };
             keystroke.key_char = Some(character);
         }
-        evaluate(&keystroke, false, false)
+        evaluate(&keystroke, false)
     }
 
     fn send(text: &str) -> KeyResult {
@@ -189,15 +176,16 @@ mod tests {
         assert_eq!(key("up"), send("\x1b[A"));
         assert_eq!(key("shift-up"), send("\x1b[1;2A"));
         assert_eq!(key("cmd-up"), KeyResult::None);
-        assert_eq!(evaluate(&Keystroke::parse("up").unwrap(), true, false), send("\x1bOA"));
+        assert_eq!(evaluate(&Keystroke::parse("up").unwrap(), true), send("\x1bOA"));
         assert_eq!(key("delete"), send("\x1b[3~"));
         assert_eq!(key("f1"), send("\x1bOP"));
         assert_eq!(key("shift-f5"), send("\x1b[15;2~"));
         assert_eq!(key("shift-pageup"), KeyResult::PageUp);
-        assert_eq!(key("cmd-a"), KeyResult::SelectAll);
+        assert_eq!(key("cmd-a"), KeyResult::None);
+        assert_eq!(key("ctrl-a"), send("\x01"));
+        assert_eq!(key("alt-b"), send("\x1bb"));
         assert_eq!(key("cmd-x"), KeyResult::None);
-        assert_eq!(key("alt-f2"), KeyResult::None);
+        assert_eq!(key("alt-f2"), send("\x1b[1;3Q"));
         assert_eq!(key("alt-up"), send("\x1b[1;3A"));
-        assert_eq!(evaluate(&Keystroke::parse("alt-f2").unwrap(), false, true), send("\x1b[1;3Q"));
     }
 }

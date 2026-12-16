@@ -47,9 +47,6 @@ pub enum MenuId {
     /// layoutDensityActions.ts `LayoutDensityMenu`.
     LayoutDensityMenu,
     ThemesSubMenu,
-    /// userDataProfile.ts `ProfilesMenu` and `OpenProfileMenu`.
-    ProfilesMenu,
-    OpenProfileMenu,
     GlobalActivity,
     MenubarCopy,
     MenubarShare,
@@ -149,20 +146,6 @@ pub enum MenuId {
     InteractiveCellDelete,
     TimelineTitle,
     TimelineItemContext,
-    /// `MenuId.TestItem`: a test row's inline actions and context menu in the Testing view.
-    TestItem,
-    TestProfilesContext,
-    /// `MenuId.TestItemGutter`: a test's items in the editor gutter's menu.
-    TestItemGutter,
-    /// `MenuId.TestPeekElement`, `TestMessageContext` and `TestMessageContent`: a Test Results row's actions, a
-    /// message row's, and the message view's floating button.
-    TestPeekElement,
-    TestMessageContext,
-    TestMessageContent,
-    /// `MenuId.TestCallStack` and `DebugCallStackToolbar`: the actions of a Test Results call stack's message frame
-    /// and of a frame with a source.
-    TestCallStack,
-    DebugCallStackToolbar,
     /// `MenuId.DebugCallStackContext`: a Call Stack row's context menu.
     DebugCallStackContext,
     /// `MenuId.DebugVariablesContext`: a Variables row's context menu.
@@ -520,10 +503,6 @@ const WORKBENCH_MENUS: &[Row] = &[
     // debugEditorActions.ts `OpenDisassemblyViewAction`.
     (MenuId::EditorContext, None, "debug.action.openDisassemblyView", "Open Disassembly View", "debug", 5., Some("inDebugMode && !panelFocus && debugState == 'stopped' && editorTextFocus && disassembleRequestSupported && languageSupportsDisassembleRequest"), Some("focusedStackFrameHasInstructionReference")),
     (MenuId::EditorContext, None, "workbench.action.showCommands", "Command Palette...", "z_commands", 1., Some("!editorSimpleInput"), None),
-    // testResultsViewContent.ts `testing.callStack.run` and `testing.callStack.debug`; callStackWidget.ts `callStackWidget.goToFile`.
-    (MenuId::TestCallStack, None, "testing.callStack.run", "Rerun Test", "navigation", 0., Some("testing.hasRunnableTests"), None),
-    (MenuId::TestCallStack, None, "testing.callStack.debug", "Debug Test", "navigation", 0., Some("testing.hasDebuggableTests"), None),
-    (MenuId::DebugCallStackToolbar, None, "callStackWidget.goToFile", "Open File", "navigation", 22., None, None),
     // debug.contribution.ts `registerDebugViewMenuItem(MenuId.DebugCallStackContext, ...)`, then OpenDisassemblyViewAction.
     (MenuId::DebugCallStackContext, None, "workbench.action.debug.restart", "Restart", "3_modification", 10., Some("callStackItemType == 'session'"), None),
     (MenuId::DebugCallStackContext, None, "workbench.action.debug.disconnect", "Disconnect", "3_modification", 20., Some("callStackItemType == 'session'"), None),
@@ -671,9 +650,6 @@ const WORKBENCH_MENUS: &[Row] = &[
     (MenuId::EditorTitle, None, "workbench.action.toggleMaximizeEditorGroup", "Maximize Group", "8_group_operations", 5., Some("!editorPartMaximizedEditorGroup && editorPartMultipleEditorGroups"), None),
     (MenuId::EditorTitle, None, "workbench.action.toggleMaximizeEditorGroup", "Unmaximize Group", "8_group_operations", 5., Some("editorPartMaximizedEditorGroup"), None),
     (MenuId::EditorTitle, None, "workbench.action.configureEditor", "Configure Editors", "9_configure", 10., Some("!editorPartModal"), None),
-    // codeCoverageDecorations.ts: GoToNextMissedCoverageLine and GoToPreviousMissedCoverageLine.
-    (MenuId::EditorTitle, None, "testing.coverage.goToNextMissedLine", "Go to Next Uncovered Line", "coverage", 2., Some("testing.hasCoverageInFile"), Some("testing.hasCoverageInFile")),
-    (MenuId::EditorTitle, None, "testing.coverage.goToPreviousMissedLine", "Go to Previous Uncovered Line", "coverage", 3., Some("testing.hasCoverageInFile"), Some("testing.hasCoverageInFile")),
     // fileActions.contribution.ts and editor.contribution.ts: the empty editor group's context menu.
     (MenuId::EmptyEditorGroupContext, None, "workbench.action.files.newUntitledFile", "New Text File", "1_file", 10., None, None),
     (MenuId::EmptyEditorGroupContext, None, "workbench.action.quickOpen", "Open File...", "1_file", 20., None, None),
@@ -958,9 +934,6 @@ fn build_workbench_menus(stable: bool) -> Vec<MenuItem> {
         let entry = Entry::Command { id: id.into(), precondition: None, toggled: None, alt: None };
         items.push(MenuItem { menu: MenuId::ExtensionContext, entry, title: title.into(), group: String::new(), order, when: Expr::deserialize(when) });
     }
-    let entry = Entry::Command { id: "workbench.extensions.action.toggleApplyToAllProfiles".into(), precondition: None, toggled: Toggled::when(Expr::deserialize("isApplicationScopedExtension")), alt: None };
-    let when = Expr::deserialize("extensionStatus == 'installed' && !isDefaultApplicationScopedExtension && !isBuiltinExtension && isWorkspaceScopedExtension == false");
-    items.push(MenuItem { menu: MenuId::ExtensionContext, entry, title: "Apply Extension to all Profiles".into(), group: "2_configure".into(), order: 3., when });
     // stickyScrollActions.ts and breadcrumbsControl.ts: the toggles' checked titles, the only ones the menu shows while it is open.
     for (id, setting, title) in [("breadcrumbs.toggle", "breadcrumbs.enabled", "Breadcrumbs"), ("editor.action.toggleStickyScroll", "editor.stickyScroll.enabled", "Sticky Scroll")] {
         let entry = Entry::Command { id: id.into(), precondition: None, toggled: Toggled::when(Expr::deserialize(&format!("config.{setting} == true"))), alt: None };
@@ -971,24 +944,10 @@ fn build_workbench_menus(stable: bool) -> Vec<MenuItem> {
         (MenuId::EditorTitle, "workbench.action.toggleKeepEditors", "Enable Preview Editors", "7_settings", 10., "config.workbench.editor.enablePreview", "!editorPartModal"),
         (MenuId::EditorTitle, "workbench.action.toggleEditorGroupLock", "Lock Group", "8_group_operations", 10., "activeEditorGroupLocked", "!isAuxiliaryWindow && !editorPartModal"),
         (MenuId::EmptyEditorGroupContext, "workbench.action.toggleEditorGroupLock", "Lock Group", "4_lock", 10., "activeEditorGroupLocked", "!isAuxiliaryWindow"),
-        // codeCoverageDecorations.ts ToggleCoverageToolbar.
-        (MenuId::EditorTitle, "testing.coverageToggleToolbar", "Show Test Coverage Toolbar", "coverage", 1., "testing.coverageToolbarEnabled", "testing.hasCoverageInFile"),
-        (MenuId::StickyScrollContext, "testing.coverageToggleToolbar", "Show Test Coverage Toolbar", "", 0., "testing.coverageToolbarEnabled", "testing.isTestCoverageOpen"),
     ];
     for (menu, id, title, group, order, toggled, when) in toggles {
         let entry = Entry::Command { id: id.into(), precondition: None, toggled: Toggled::when(Some(Expr::has(toggled))), alt: None };
         items.push(MenuItem { menu, entry, title: title.into(), group: group.into(), order, when: Expr::deserialize(when) });
-    }
-    // codeCoverageDecorations.ts ToggleInlineCoverage and FilterCoverageToTestInEditor: editor title icons while the
-    // coverage toolbar, which holds them otherwise, is off.
-    let coverage_title_actions = [
-        ("testing.toggleInlineCoverage", "Toggle Inline Coverage", "testing.inlineCoverageEnabled", Some("Hide Inline Coverage"), None, "testing.hasInlineCoverageDetails && testing.coverageToolbarEnabled != true"),
-        ("testing.coverageFilterToTestInEditor", "Filter Coverage to Test", "testing.isCoverageFilteredToTest", None, Some("filter-filled"), "testing.hasCoverageInFile && testing.coverageToolbarEnabled != true && testing.hasPerTestCoverage && activeEditor == 'workbench.editors.files.textFileEditor'"),
-    ];
-    for (id, title, toggled, toggled_title, toggled_icon, when) in coverage_title_actions {
-        let toggled = Toggled { condition: Expr::has(toggled), title: toggled_title.map(Into::into), icon: toggled_icon.map(Into::into) };
-        let entry = Entry::Command { id: id.into(), precondition: None, toggled: Some(toggled), alt: None };
-        items.push(MenuItem { menu: MenuId::EditorTitle, entry, title: title.into(), group: "navigation".into(), order: 0., when: Expr::deserialize(when) });
     }
     // inlineCompletions/browser/controller/commands.ts ToggleAlwaysShowInlineSuggestionToolbar.
     let toggled = Toggled::when(Expr::deserialize("config.editor.inlineSuggest.showToolbar == 'always'"));
@@ -1083,7 +1042,7 @@ fn build_workbench_menus(stable: bool) -> Vec<MenuItem> {
     let entry = Entry::Command { id: "editor.action.toggleColumnSelection".into(), precondition: None, toggled: Toggled::when(Some(Expr::has("config.editor.columnSelection"))), alt: None };
     items.push(MenuItem { menu: MenuId::MenubarSelectionMenu, entry, title: "Column &&Selection Mode".into(), group: "4_config".into(), order: 2., when: None });
     // toggleMultiCursorModifier.ts: the item names the modifier the toggle switches to.
-    for (title, current) in [("Switch to Alt+Click for Multi-Cursor", "ctrlCmd"), ("Switch to Cmd+Click for Multi-Cursor", "altKey")] {
+    for (title, current) in [("Switch to Alt+Click for Multi-Cursor", "ctrlCmd"), ("Switch to Ctrl+Click for Multi-Cursor", "altKey")] {
         let entry = Entry::Command { id: "workbench.action.toggleMultiCursorModifier".into(), precondition: None, toggled: None, alt: None };
         let when = Expr::deserialize(&format!("multiCursorModifier == '{current}'"));
         items.push(MenuItem { menu: MenuId::MenubarSelectionMenu, entry, title: title.into(), group: "4_config".into(), order: 1., when });
@@ -1151,12 +1110,6 @@ const API_MENUS: &[(&str, MenuId)] = &[
     ("scm/historyItemRef/context", MenuId::ScmHistoryItemRefContext),
     ("timeline/title", MenuId::TimelineTitle),
     ("timeline/item/context", MenuId::TimelineItemContext),
-    ("testing/item/context", MenuId::TestItem),
-    ("testing/profiles/context", MenuId::TestProfilesContext),
-    ("testing/item/gutter", MenuId::TestItemGutter),
-    ("testing/item/result", MenuId::TestPeekElement),
-    ("testing/message/context", MenuId::TestMessageContext),
-    ("testing/message/content", MenuId::TestMessageContent),
     ("debug/callstack/context", MenuId::DebugCallStackContext),
     ("debug/variables/context", MenuId::DebugVariablesContext),
     ("debug/watch/context", MenuId::DebugWatchContext),
@@ -1204,10 +1157,6 @@ pub fn command_icons(extensions: &[ScannedExtension]) -> std::collections::HashM
     icons.insert("workbench.action.localHistory.restoreViaEditor".to_string(), CommandIcon::Codicon("check".into()));
     icons.insert("workbench.files.action.acceptLocalChanges".to_string(), CommandIcon::Codicon("check".into()));
     icons.insert("workbench.files.action.revertLocalChanges".to_string(), CommandIcon::Codicon("discard".into()));
-    // testing icons.ts: a test row's inline actions and the call stack's; callStackWidget.ts `Codicon.goToFile`.
-    for (id, icon) in [("testing.toggleInlineCoverage", "coverage"), ("testing.coverageFilterToTestInEditor", "filter"), ("testing.run", "run"), ("testing.debug", "debug-alt-small"), ("testing.coverage", "run-coverage"), ("testing.callStack.run", "run"), ("testing.callStack.debug", "debug-alt-small"), ("callStackWidget.goToFile", "go-to-file")] {
-        icons.insert(id.to_string(), CommandIcon::Codicon(icon.into()));
-    }
     // notebookIcons.ts: the cell toolbar's buttons.
     let notebook_icons = [
         ("notebook.section.runCells", "play"),

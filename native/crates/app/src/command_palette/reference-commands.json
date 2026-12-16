@@ -855,47 +855,6 @@
 		"workbench.debug.panel.action.clearReplAction": "Clear Console",
 		"repl.focusLastItemExecuted": "REPL: Focus Most Recent REPL Execution",
 		"repl.input.focus": "REPL: Focus Input Editor",
-		"testing.toggleInlineCoverage": "Test: Toggle Inline Coverage",
-		"testing.coverageToggleToolbar": "Test: Show Test Coverage Toolbar",
-		"testing.toggleCoverageInExplorer": "Test: Toggle Coverage in Explorer",
-		"testing.coverage.goToNextMissedLine": "Test: Go to Next Uncovered Line",
-		"testing.coverage.goToPreviousMissedLine": "Test: Go to Previous Uncovered Line",
-		"testing.coverageFilterToTest": "Test: Filter Coverage by Test",
-		"testing.cancelTestRefresh": "Test: Cancel Test Refresh",
-		"testing.cancelRun": "Test: Cancel Test Run",
-		"testing.coverage.close": "Test: Clear Coverage",
-		"testing.clearTestResults": "Test: Clear All Results",
-		"testing.configureProfile": "Test: Configure Test Profiles",
-		"testing.coverageAll": "Test: Run All Tests with Coverage",
-		"testing.coverageAtCursor": "Test: Run Test at Cursor with Coverage",
-		"testing.coverageCurrentFile": "Test: Run Tests with Coverage in Current File",
-		"testing.coverageLastRun": "Test: Rerun Last Run with Coverage",
-		"testing.debugAll": "Test: Debug All Tests",
-		"testing.debugAtCursor": "Test: Debug Test at Cursor",
-		"testing.debugCurrentFile": "Test: Debug Tests in Current File",
-		"testing.debugFailTests": "Test: Debug Failed Tests",
-		"testing.debugLastRun": "Test: Debug Last Run",
-		"testing.goToRelatedCode": "Test: Go to Related Code",
-		"testing.goToRelatedTest": "Test: Go to Related Test",
-		"testing.openCoverage": "Test: Open Coverage",
-		"testing.openOutputPeek": "Test: Peek Output",
-		"testing.peekRelatedCode": "Test: Peek Related Code",
-		"testing.peekRelatedTest": "Test: Peek Related Test",
-		"testing.refreshTests": "Test: Refresh Tests",
-		"testing.reRunFailTests": "Test: Rerun Failed Tests",
-		"testing.reRunLastRun": "Test: Rerun Last Run",
-		"testing.runAll": "Test: Run All Tests",
-		"testing.runAtCursor": "Test: Run Test at Cursor",
-		"testing.runCurrentFile": "Test: Run Tests in Current File",
-		"testing.showMostRecentOutput": "Test: Show Output",
-		"testing.startContinuousRun": "Test: Start Continuous Run",
-		"testing.stopContinuousRun": "Test: Stop Continuous Run",
-		"testing.toggleInlineTestOutput": "Test: Toggle Inline Test Output",
-		"testing.reRunFailedFromLastRun": "Test: Rerun Failed Tests from Last Run",
-		"testing.debugFailedFromLastRun": "Test: Debug Failed Tests from Last Run",
-		"testing.goToPreviousMessage": "Test: Go to Previous Test Failure",
-		"testing.goToNextMessage": "Test: Go to Next Test Failure",
-		"testing.toggleTestingPeekHistory": "Test: Toggle Test History in Peek",
 		"workbench.action.setLogLevel": "Developer: Set Log Level...",
 		"workbench.action.clearCommandHistory": "Clear Command History",
 		"workbench.action.showCommands": "Show All Commands",
@@ -1175,9 +1134,6 @@
 		"editor.showTypeHierarchy": "Peek Type Hierarchy",
 		"editor.detectLanguage": "Detect Language from Content",
 		"editor.inlayHints.Reset": "View: Reset Language Status Interaction Counter",
-		"workbench.profiles.actions.createTemporaryProfile": "Profiles: New Window with Temporary Profile",
-		"workbench.profiles.actions.cleanupProfiles": "Developer: Cleanup Profiles",
-		"workbench.profiles.actions.resetWorkspaces": "Developer: Reset Workspace Profiles Associations",
 		"workbench.action.localHistory.restoreViaPicker": "Local History: Find Entry to Restore",
 		"workbench.action.localHistory.deleteAll": "Local History: Delete All",
 		"workbench.action.localHistory.create": "Local History: Create Entry",
@@ -1301,9 +1257,6 @@
 		"voiceTranscripts.focus": "View: Show Focus Voice Transcripts View",
 		"workbench.view.voiceTranscripts.focus": "Voice Transcripts: Focus on Voice Transcripts View",
 		"workbench.view.voiceTranscriptsContainer": "View: Show Voice Transcripts",
-		"workbench.view.testing.focus": "Testing: Focus on Test Explorer View",
-		"workbench.view.testCoverage.focus": "Testing: Focus on Test Coverage View",
-		"workbench.view.extension.test": "View: Show Testing",
 		"outline.focus": "Explorer: Focus on Outline View",
 		"timeline.focus": "Explorer: Focus on Timeline View",
 		"workbench.view.explorer": "View: Show Explorer",
@@ -1322,7 +1275,6 @@
 		"workbench.view.debug": "View: Show Run and Debug",
 		"workbench.view.remote": "View: Show Remote Explorer",
 		"workbench.view.sessionPorts.focus": "Agent Ports: Focus on Agent Ports View",
-		"workbench.panel.testResults.view.focus": "Test Results: Focus on Test Results View",
 		"refactorPreview.focus": "Refactor Preview: Focus on Refactor Preview View",
 		"refactorPreview": "View: Toggle Refactor Preview",
 		"workbench.debug.action.toggleRepl": "View: Toggle Debug Console",
@@ -1336,7 +1288,6 @@
 		"workbench.action.focusTitleBar": "View: Focus Title Bar",
 		"workbench.action.openSettings2": "Preferences: Open Settings (UI)",
 		"workbench.action.openSettingsJson": "Preferences: Open User Settings (JSON)",
-		"workbench.action.openApplicationSettingsJson": "Preferences: Open Application Settings (JSON)",
 		"workbench.action.openGlobalSettings": "Preferences: Open User Settings",
 		"workbench.action.openRawDefaultSettings": "Preferences: Open Default Settings (JSON)",
 		"workbench.action.configureLanguageBasedSettings": "Preferences: Configure Language Specific Settings...",
@@ -1362,15 +1313,6 @@
 		"workbench.action.chat.triggerSetup": "Chat: Use AI Features with Copilot for free...",
 		"workbench.action.chat.upgradePlan": "Chat: Upgrade to GitHub Copilot Pro",
 		"workbench.action.chat.manageAdditionalSpend": "Chat: Manage GitHub Copilot Budget",
-		"workbench.profiles.actions.manageProfiles": "Preferences: Open Profiles (UI)",
-		"workbench.profiles.actions.switchProfile": "Profiles: Switch Profile...",
-		"workbench.profiles.actions.newWindowWithProfile": "Profiles: New Window with Profile...",
-		"workbench.action.openProfile.Default": "Profiles: Open Default Profile",
-		"workbench.profiles.actions.exportProfile": "Profiles: Export Profile...",
-		"workbench.profiles.actions.createFromCurrentProfile": "Profiles: Save Current Profile As...",
-		"workbench.profiles.actions.createProfile": "Profiles: New Profile...",
-		"workbench.profiles.actions.deleteProfile": "Profiles: Delete Profile...",
-		"workbench.profiles.actions.help": "Help: Profiles",
 		"notifications.showList": "Notifications: Show Notifications",
 		"notifications.hideList": "Notifications: Hide Notifications",
 		"notifications.clearAll": "Notifications: Clear All Notifications",
@@ -6853,379 +6795,6 @@
 			"when": "mostRecentReplEditor"
 		},
 		{
-			"id": "testing.toggleInlineCoverage",
-			"title": "Toggle Inline Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#coverage.toggleInline",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.isTestCoverageOpen"
-		},
-		{
-			"id": "testing.coverageToggleToolbar",
-			"title": "Show Test Coverage Toolbar",
-			"titleKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.toggleToolbarTitle",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Toggle the sticky coverage bar in the editor.",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.toggleToolbarDesc",
-			"when": "testing.isTestCoverageOpen"
-		},
-		{
-			"id": "testing.toggleCoverageInExplorer",
-			"title": "Toggle Coverage in Explorer",
-			"titleKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.toggleCoverageInExplorerTitle",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Toggle the display of test coverage in the File Explorer view.",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.toggleCoverageInExplorerDesc",
-			"when": "testing.isTestCoverageOpen"
-		},
-		{
-			"id": "testing.coverage.goToNextMissedLine",
-			"title": "Go to Next Uncovered Line",
-			"titleKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.goToNextMissedLine",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Navigate to the next line that is not covered by tests.",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.goToNextMissedLineDesc",
-			"when": "testing.isTestCoverageOpen",
-			"precondition": "testing.hasCoverageInFile"
-		},
-		{
-			"id": "testing.coverage.goToPreviousMissedLine",
-			"title": "Go to Previous Uncovered Line",
-			"titleKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.goToPreviousMissedLine",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Navigate to the previous line that is not covered by tests.",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/codeCoverageDecorations#testing.goToPreviousMissedLineDesc",
-			"when": "testing.isTestCoverageOpen",
-			"precondition": "testing.hasCoverageInFile"
-		},
-		{
-			"id": "testing.coverageFilterToTest",
-			"title": "Filter Coverage by Test",
-			"titleKey": "vs/workbench/contrib/testing/browser/testCoverageView#testing.changeCoverageFilter",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasPerTestCoverage"
-		},
-		{
-			"id": "testing.cancelTestRefresh",
-			"title": "Cancel Test Refresh",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.cancelTestRefresh",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.canRefresh"
-		},
-		{
-			"id": "testing.cancelRun",
-			"title": "Cancel Test Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.cancelRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.isRunning"
-		},
-		{
-			"id": "testing.coverage.close",
-			"title": "Clear Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.clearCoverage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.isTestCoverageOpen"
-		},
-		{
-			"id": "testing.clearTestResults",
-			"title": "Clear All Results",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.clearResults",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults"
-		},
-		{
-			"id": "testing.configureProfile",
-			"title": "Configure Test Profiles",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.configureProfile",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasConfigurableProfile"
-		},
-		{
-			"id": "testing.configureProfile",
-			"title": "Configure Test Profiles",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.configureProfile",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test"
-		},
-		{
-			"id": "testing.coverageAll",
-			"title": "Run All Tests with Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#runAllWithCoverage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasCoverableTests"
-		},
-		{
-			"id": "testing.coverageAtCursor",
-			"title": "Run Test at Cursor with Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.coverageAtCursor",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "testing.coverageCurrentFile",
-			"title": "Run Tests with Coverage in Current File",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.coverageCurrentFile",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasCoverableTests"
-		},
-		{
-			"id": "testing.coverageLastRun",
-			"title": "Rerun Last Run with Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.coverageLastRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults && testing.providerCount > 0"
-		},
-		{
-			"id": "testing.debugAll",
-			"title": "Debug All Tests",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#debugAllTests",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasDebuggableTests"
-		},
-		{
-			"id": "testing.debugAtCursor",
-			"title": "Debug Test at Cursor",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.debugAtCursor",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "testing.debugCurrentFile",
-			"title": "Debug Tests in Current File",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.debugCurrentFile",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasDebuggableTests"
-		},
-		{
-			"id": "testing.debugFailTests",
-			"title": "Debug Failed Tests",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.debugFailTests",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "testing.debugLastRun",
-			"title": "Debug Last Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.debugLastRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults && testing.providerCount > 0"
-		},
-		{
-			"id": "testing.goToRelatedCode",
-			"title": "Go to Related Code",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.goToRelatedCode",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.activeEditorHasTests && testing.canGoToRelatedCode",
-			"precondition": "testing.activeEditorHasTests && testing.canGoToRelatedCode"
-		},
-		{
-			"id": "testing.goToRelatedTest",
-			"title": "Go to Related Test",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.goToRelatedTest",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.canGoToRelatedTest && !testing.activeEditorHasTests",
-			"precondition": "testing.canGoToRelatedTest && !testing.activeEditorHasTests"
-		},
-		{
-			"id": "testing.openCoverage",
-			"title": "Open Coverage",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.openCoverage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults"
-		},
-		{
-			"id": "testing.openOutputPeek",
-			"title": "Peek Output",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.openOutputPeek",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults"
-		},
-		{
-			"id": "testing.peekRelatedCode",
-			"title": "Peek Related Code",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.peekToRelatedCode",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.activeEditorHasTests && testing.canGoToRelatedCode && !inReferenceSearchEditor && !isInEmbeddedEditor",
-			"precondition": "testing.activeEditorHasTests && testing.canGoToRelatedCode && !inReferenceSearchEditor && !isInEmbeddedEditor"
-		},
-		{
-			"id": "testing.peekRelatedTest",
-			"title": "Peek Related Test",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.peekToRelatedTest",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.canGoToRelatedTest && !inReferenceSearchEditor && !isInEmbeddedEditor && !testing.activeEditorHasTests",
-			"precondition": "testing.canGoToRelatedTest && !inReferenceSearchEditor && !isInEmbeddedEditor && !testing.activeEditorHasTests"
-		},
-		{
-			"id": "testing.refreshTests",
-			"title": "Refresh Tests",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.refreshTests",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.canRefresh"
-		},
-		{
-			"id": "testing.reRunFailTests",
-			"title": "Rerun Failed Tests",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.reRunFailTests",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "testing.reRunLastRun",
-			"title": "Rerun Last Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.reRunLastRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults && testing.providerCount > 0"
-		},
-		{
-			"id": "testing.runAll",
-			"title": "Run All Tests",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#runAllTests",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasRunnableTests"
-		},
-		{
-			"id": "testing.runAtCursor",
-			"title": "Run Test at Cursor",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.runAtCursor",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "testing.runCurrentFile",
-			"title": "Run Tests in Current File",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.runCurrentFile",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasRunnableTests"
-		},
-		{
-			"id": "testing.showMostRecentOutput",
-			"title": "Show Output",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.showMostRecentOutput",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults",
-			"precondition": "testing.hasAnyResults"
-		},
-		{
-			"id": "testing.startContinuousRun",
-			"title": "Start Continuous Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.startContinuous",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.supportsContinuousRun"
-		},
-		{
-			"id": "testing.stopContinuousRun",
-			"title": "Stop Continuous Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.stopContinuous",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.supportsContinuousRun"
-		},
-		{
-			"id": "testing.toggleInlineTestOutput",
-			"title": "Toggle Inline Test Output",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.toggleInlineTestOutput",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults"
-		},
-		{
-			"id": "testing.reRunFailedFromLastRun",
-			"title": "Rerun Failed Tests from Last Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.reRunFailedFromLastRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults && testing.providerCount > 0"
-		},
-		{
-			"id": "testing.debugFailedFromLastRun",
-			"title": "Debug Failed Tests from Last Run",
-			"titleKey": "vs/workbench/contrib/testing/browser/testExplorerActions#testing.debugFailedFromLastRun",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"when": "testing.hasAnyResults && testing.providerCount > 0"
-		},
-		{
-			"id": "testing.goToPreviousMessage",
-			"title": "Go to Previous Test Failure",
-			"titleKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToPreviousMessage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Shows the previous failure message in your file",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToPreviousMessage.description",
-			"when": "editorFocus && testing.isPeekVisible"
-		},
-		{
-			"id": "testing.goToPreviousMessage",
-			"title": "Go to Previous Test Failure",
-			"titleKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToPreviousMessage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Shows the previous failure message in your file",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToPreviousMessage.description"
-		},
-		{
-			"id": "testing.goToNextMessage",
-			"title": "Go to Next Test Failure",
-			"titleKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToNextMessage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Shows the next failure message in your file",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToNextMessage.description",
-			"when": "editorFocus && testing.isPeekVisible"
-		},
-		{
-			"id": "testing.goToNextMessage",
-			"title": "Go to Next Test Failure",
-			"titleKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToNextMessage",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Shows the next failure message in your file",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.goToNextMessage.description"
-		},
-		{
-			"id": "testing.toggleTestingPeekHistory",
-			"title": "Toggle Test History in Peek",
-			"titleKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.toggleTestingPeekHistory",
-			"category": "Test",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#test",
-			"description": "Shows or hides the history of test runs in the peek view",
-			"descriptionKey": "vs/workbench/contrib/testing/browser/testingOutputPeek#testing.toggleTestingPeekHistory.description"
-		},
-		{
 			"id": "workbench.action.setLogLevel",
 			"title": "Set Log Level...",
 			"titleKey": "vs/workbench/contrib/logs/common/logsActions#setLogLevel",
@@ -9605,27 +9174,6 @@
 			"categoryKey": "vs/platform/action/common/actionCommonCategories#view"
 		},
 		{
-			"id": "workbench.profiles.actions.createTemporaryProfile",
-			"title": "New Window with Temporary Profile",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfileActions#create temporary profile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles"
-		},
-		{
-			"id": "workbench.profiles.actions.cleanupProfiles",
-			"title": "Cleanup Profiles",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfileActions#cleanup profile",
-			"category": "Developer",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#developer"
-		},
-		{
-			"id": "workbench.profiles.actions.resetWorkspaces",
-			"title": "Reset Workspace Profiles Associations",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfileActions#reset workspaces",
-			"category": "Developer",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#developer"
-		},
-		{
 			"id": "workbench.action.localHistory.restoreViaPicker",
 			"title": "Find Entry to Restore",
 			"titleKey": "vs/workbench/contrib/localHistory/browser/localHistoryCommands#localHistory.restoreViaPicker",
@@ -10624,30 +10172,6 @@
 			"precondition": "viewContainer.workbench.view.voiceTranscriptsContainer.enabled"
 		},
 		{
-			"id": "workbench.view.testing.focus",
-			"title": "Focus on Test Explorer View",
-			"category": "Testing",
-			"categoryKey": "vs/workbench/contrib/testing/browser/testing.contribution#test",
-			"description": "Focus on Test Explorer View",
-			"when": "testing.providerCount > 0"
-		},
-		{
-			"id": "workbench.view.testCoverage.focus",
-			"title": "Focus on Test Coverage View",
-			"category": "Testing",
-			"categoryKey": "vs/workbench/contrib/testing/browser/testing.contribution#test",
-			"description": "Focus on Test Coverage View",
-			"when": "testing.isTestCoverageOpen"
-		},
-		{
-			"id": "workbench.view.extension.test",
-			"title": "Show Testing",
-			"category": "View",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#view",
-			"when": "viewContainer.workbench.view.extension.test.enabled",
-			"precondition": "viewContainer.workbench.view.extension.test.enabled"
-		},
-		{
 			"id": "outline.focus",
 			"title": "Focus on Outline View",
 			"category": "Explorer",
@@ -10790,14 +10314,6 @@
 			"when": "chatIsEnabled && sessionHasPorts"
 		},
 		{
-			"id": "workbench.panel.testResults.view.focus",
-			"title": "Focus on Test Results View",
-			"category": "Test Results",
-			"categoryKey": "vs/workbench/contrib/testing/browser/testing.contribution#testResultsPanelName",
-			"description": "Focus on Test Results View",
-			"when": "testing.hasAnyResults"
-		},
-		{
 			"id": "refactorPreview.focus",
 			"title": "Focus on Refactor Preview View",
 			"category": "Refactor Preview",
@@ -10902,14 +10418,6 @@
 			"categoryKey": "vs/platform/action/common/actionCommonCategories#preferences",
 			"description": "Opens the JSON file containing the current user profile settings",
 			"descriptionKey": "vs/workbench/contrib/preferences/browser/preferences.contribution#workbench.action.openSettingsJson.description"
-		},
-		{
-			"id": "workbench.action.openApplicationSettingsJson",
-			"title": "Open Application Settings (JSON)",
-			"titleKey": "vs/workbench/contrib/preferences/browser/preferences.contribution#openApplicationSettingsJson",
-			"category": "Preferences",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#preferences",
-			"when": "currentProfile != '__default__profile__'"
 		},
 		{
 			"id": "workbench.action.openGlobalSettings",
@@ -11113,73 +10621,6 @@
 			"categoryKey": "vs/workbench/contrib/chat/browser/chatSetup/chatSetupContributions#chat.category",
 			"when": "chatPlanEdu && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanMax && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanPro && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanProPlus && !chatSetupDisabledInWorkspace && !chatSetupHidden",
 			"precondition": "chatPlanEdu && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanMax && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanPro && !chatSetupDisabledInWorkspace && !chatSetupHidden || chatPlanProPlus && !chatSetupDisabledInWorkspace && !chatSetupHidden"
-		},
-		{
-			"id": "workbench.profiles.actions.manageProfiles",
-			"title": "Open Profiles (UI)",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#open profiles",
-			"category": "Preferences",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#preferences"
-		},
-		{
-			"id": "workbench.profiles.actions.switchProfile",
-			"title": "Switch Profile...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#switchProfile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles"
-		},
-		{
-			"id": "workbench.profiles.actions.newWindowWithProfile",
-			"title": "New Window with Profile...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#newWindowWithProfile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles",
-			"when": "hasProfiles",
-			"precondition": "hasProfiles"
-		},
-		{
-			"id": "workbench.action.openProfile.Default",
-			"title": "Open Default Profile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles",
-			"precondition": "hasProfiles"
-		},
-		{
-			"id": "workbench.profiles.actions.exportProfile",
-			"title": "Export Profile...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#export profile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles"
-		},
-		{
-			"id": "workbench.profiles.actions.createFromCurrentProfile",
-			"title": "Save Current Profile As...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#save profile as",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles"
-		},
-		{
-			"id": "workbench.profiles.actions.createProfile",
-			"title": "New Profile...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#create profile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles"
-		},
-		{
-			"id": "workbench.profiles.actions.deleteProfile",
-			"title": "Delete Profile...",
-			"titleKey": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#delete profile",
-			"category": "Profiles",
-			"categoryKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles",
-			"when": "hasProfiles",
-			"precondition": "hasProfiles"
-		},
-		{
-			"id": "workbench.profiles.actions.help",
-			"title": "Profiles",
-			"titleKey": "vs/workbench/services/userDataProfile/common/userDataProfile#profiles",
-			"category": "Help",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#help"
 		},
 		{
 			"id": "notifications.showList",
@@ -12180,8 +11621,6 @@
 		"workbench.panel.markers.view.focus",
 		"workbench.panel.output.focus",
 		"workbench.panel.repl.view.focus",
-		"workbench.panel.testResults.view.focus",
-		"workbench.panel.testResults.view.open",
 		"workbench.scm.focus",
 		"workbench.scm.history.focus",
 		"workbench.scm.history.open",
@@ -12192,10 +11631,6 @@
 		"workbench.view.search.focus",
 		"workbench.view.sessionPorts.focus",
 		"workbench.view.sessionPorts.open",
-		"workbench.view.testCoverage.focus",
-		"workbench.view.testCoverage.open",
-		"workbench.view.testing.focus",
-		"workbench.view.testing.open",
 		"workbench.view.voiceTranscripts.focus",
 		"workbench.views.agentPlugins.installed.focus",
 		"workbench.views.agentPlugins.installed.open",
@@ -12446,14 +11881,6 @@
 		"settings.action.toggleAiSearch",
 		"showCustomTitleBar",
 		"signals.sounds.help",
-		"testing.configureProfile",
-		"testing.goToNextMessage",
-		"testing.goToPreviousMessage",
-		"testing.goToRelatedCode",
-		"testing.goToRelatedTest",
-		"testing.peekRelatedCode",
-		"testing.peekRelatedTest",
-		"testing.toggleTestingPeekHistory",
 		"toggleSearchEditorCaseSensitive",
 		"toggleSearchEditorContextLines",
 		"toggleSearchEditorRegex",
@@ -13168,22 +12595,12 @@
 		"workbench.notebook.layout.gettingStarted",
 		"workbench.notebook.layout.select",
 		"workbench.panel.chat",
-		"workbench.profiles.actions.cleanupProfiles",
-		"workbench.profiles.actions.createFromCurrentProfile",
-		"workbench.profiles.actions.createProfile",
-		"workbench.profiles.actions.createTemporaryProfile",
-		"workbench.profiles.actions.deleteProfile",
-		"workbench.profiles.actions.exportProfile",
-		"workbench.profiles.actions.newWindowWithProfile",
-		"workbench.profiles.actions.resetWorkspaces",
-		"workbench.profiles.actions.switchProfile",
 		"workbench.trust.configure",
 		"workbench.trust.manage",
 		"workbench.userDataSync.actions.downloadSyncActivity",
 		"workbench.view.debug",
 		"workbench.view.explorer",
 		"workbench.view.extension.references-view",
-		"workbench.view.extension.test",
 		"workbench.view.extensions",
 		"workbench.view.remote",
 		"workbench.view.scm",
@@ -13199,10 +12616,8 @@
 		"workbench.panel.output",
 		"workbench.panel.repl",
 		"workbench.panel.sessionPortsContainer",
-		"workbench.panel.testResults",
 		"workbench.view.debug",
 		"workbench.view.explorer",
-		"workbench.view.extension.test",
 		"workbench.view.extensions",
 		"workbench.view.remote",
 		"workbench.view.scm",
@@ -13229,14 +12644,11 @@
 		"workbench.panel.markers.view",
 		"workbench.panel.output",
 		"workbench.panel.repl.view",
-		"workbench.panel.testResults.view",
 		"workbench.scm",
 		"workbench.scm.history",
 		"workbench.scm.repositories",
 		"workbench.view.search",
 		"workbench.view.sessionPorts",
-		"workbench.view.testCoverage",
-		"workbench.view.testing",
 		"workbench.view.voiceTranscripts",
 		"workbench.views.agentPlugins.installed",
 		"workbench.views.agentPlugins.marketplace",
@@ -13376,8 +12788,7 @@
 			"New File...": "vs/workbench/contrib/welcomeViews/common/newFile.contribution#welcome.newFile",
 			"Clos&&e Window": "vs/workbench/electron-browser/actions/windowActions#miCloseWindow",
 			"Close Window": "vs/workbench/electron-browser/actions/windowActions#closeWindow",
-			"E&&xit": "vs/workbench/electron-browser/desktop.contribution#miExit",
-			"New Window with Profile": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#New Profile Window"
+			"E&&xit": "vs/workbench/electron-browser/desktop.contribution#miExit"
 		},
 		"MenubarGoMenu": {
 			"Go to &&Bracket": "vs/editor/contrib/bracketMatching/browser/bracketMatching#miGoToBracket",
@@ -13478,8 +12889,6 @@
 			"Settings": "vs/workbench/contrib/preferences/browser/preferences.contribution#settings",
 			"&&Online Services Settings": "vs/workbench/contrib/preferences/browser/preferences.contribution#miOpenOnlineSettings",
 			"Keyboard Shortcuts": "vs/workbench/contrib/preferences/browser/preferences.contribution#keyboardShortcuts",
-			"&&Profiles": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#miOpenProfiles",
-			"Profiles": "vs/workbench/contrib/userDataProfile/browser/userDataProfile#manage profiles",
 			"&&Extensions": "vs/workbench/contrib/extensions/browser/extensions.contribution#miPreferencesExtensions",
 			"Tasks": "vs/workbench/contrib/tasks/browser/task.contribution#tasks"
 		},
@@ -13507,7 +12916,7 @@
 			"Column &&Selection Mode": "vs/workbench/contrib/codeEditor/browser/toggleColumnSelection#miColumnSelection",
 			"Toggle Column Selection Mode": "vs/workbench/contrib/codeEditor/browser/toggleColumnSelection#toggleColumnSelection",
 			"Switch to Alt+Click for Multi-Cursor": "vs/workbench/contrib/codeEditor/browser/toggleMultiCursorModifier#miMultiCursorAlt",
-			"Switch to Cmd+Click for Multi-Cursor": "vs/workbench/contrib/codeEditor/browser/toggleMultiCursorModifier#miMultiCursorCmd"
+			"Switch to Ctrl+Click for Multi-Cursor": "vs/workbench/contrib/codeEditor/browser/toggleMultiCursorModifier#miMultiCursorCtrl"
 		},
 		"MenubarSwitchEditorMenu": {
 			"&&First Side in Editor": "vs/workbench/browser/parts/editor/editor.contribution#miFirstSideEditor",
@@ -13566,7 +12975,6 @@
 			"&&Browser": "vs/workbench/contrib/browserView/electron-browser/features/browserTabManagementFeatures#miOpenBrowser",
 			"&&Chat": "vs/workbench/contrib/chat/browser/chatParticipant.contribution#miToggleChat",
 			"E&&xtensions": "vs/workbench/contrib/extensions/browser/extensions.contribution#miViewExtensions",
-			"T&&esting": "vs/workbench/contrib/testing/browser/testing.contribution#miViewTesting",
 			"&&Explorer": "vs/workbench/contrib/files/browser/explorerViewlet#miViewExplorer",
 			"&&Search": "vs/workbench/contrib/search/browser/search.contribution#miViewSearch",
 			"Source &&Control": "vs/workbench/contrib/scm/browser/scm.contribution#miViewSCM",
@@ -13681,15 +13089,6 @@
 		"workbench.view.voiceTranscripts": {
 			"Voice Transcripts": "vs/workbench/contrib/agentsVoice/browser/transcriptsView/voiceTranscripts.contribution#voiceTranscriptsView"
 		},
-		"workbench.view.extension.test": {
-			"Testing": "vs/workbench/contrib/testing/browser/testing.contribution#test"
-		},
-		"workbench.view.testing": {
-			"Test Explorer": "vs/workbench/contrib/testing/browser/testing.contribution#testExplorer"
-		},
-		"workbench.view.testCoverage": {
-			"Test Coverage": "vs/workbench/contrib/testing/browser/testing.contribution#testCoverage"
-		},
 		"workbench.view.explorer": {
 			"Explorer": "vs/workbench/contrib/files/browser/explorerViewlet#explore"
 		},
@@ -13763,12 +13162,6 @@
 		},
 		"workbench.view.sessionPorts": {
 			"Agent Ports": "vs/workbench/contrib/sessions/browser/sessionPorts/editorWindowSessionPorts.contribution#editorSessionPorts.viewName"
-		},
-		"workbench.panel.testResults": {
-			"Test Results": "vs/workbench/contrib/testing/browser/testing.contribution#testResultsPanelName"
-		},
-		"workbench.panel.testResults.view": {
-			"Test Results": "vs/workbench/contrib/testing/browser/testing.contribution#testResultsPanelName"
 		},
 		"refactorPreview": {
 			"Refactor Preview": "vs/workbench/contrib/bulkEdit/browser/preview/bulkEdit.contribution#panel"

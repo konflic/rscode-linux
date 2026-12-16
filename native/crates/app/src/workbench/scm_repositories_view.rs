@@ -837,12 +837,13 @@ impl Workbench {
     }
 
     /// listWidget.ts `MouseController.changeSelection`: a click focuses the row and selects it alone; in `multiple`
-    /// selection mode Cmd+click adds or removes it and Shift+click selects the range from the anchor. The row's
+    /// selection mode Ctrl+click adds or removes it and Shift+click selects the range from the anchor. The row's
     /// repository takes the focus once shown.
     pub(super) fn click_scm_tree_row(&mut self, id: &str, modifiers: Modifiers) {
         let keys = self.scm_tree_keys();
         let Some(index) = keys.iter().position(|key| key.id == id) else { return };
         let multiple = !self.scm_single_selection();
+        let toggle = multiple && self.list_click_mode().multi_select(modifiers);
         let mut selection = self.scm_tree_selection(&keys);
         if multiple && modifiers.shift {
             let focus = self.scm_tree_focus();
@@ -851,8 +852,8 @@ impl Workbench {
             selection = range_selection(&selection, anchor, index);
         } else {
             match selection.iter().position(|selected| *selected == index) {
-                Some(position) if multiple && modifiers.platform => drop(selection.remove(position)),
-                None if multiple && modifiers.platform => selection.push(index),
+                Some(position) if toggle => drop(selection.remove(position)),
+                None if toggle => selection.push(index),
                 _ => selection = vec![index],
             }
             self.scm.repositories.anchor = Some(id.to_string());

@@ -23,8 +23,6 @@ pub enum InjectionOwner {
     StackFrameColumn,
     /// An inline breakpoint or candidate's `debug-breakpoint-placeholder` (breakpointEditorContribution.ts).
     InlineBreakpoint,
-    /// An inline coverage count badge or missed-branch indicator (codeCoverageDecorations.ts `countBadge`).
-    Coverage,
 }
 
 impl InjectionOwner {
@@ -35,7 +33,7 @@ impl InjectionOwner {
         match self {
             InjectionOwner::InlayHint => CursorStops::Right,
             // A debug inline value's `InjectedTextCursorStops.None` sits at the line's end, where Left is the one stop.
-            InjectionOwner::GhostText | InjectionOwner::DecorationContent | InjectionOwner::DebugInlineValue | InjectionOwner::Coverage => CursorStops::Left,
+            InjectionOwner::GhostText | InjectionOwner::DecorationContent | InjectionOwner::DebugInlineValue => CursorStops::Left,
             InjectionOwner::Color | InjectionOwner::InlineProgress | InjectionOwner::StackFrameColumn | InjectionOwner::InlineBreakpoint => CursorStops::Both,
         }
     }

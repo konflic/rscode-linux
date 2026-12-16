@@ -482,8 +482,7 @@ impl HostSync {
         visible.extend(panel.map(|(editor, viewport)| (None, editor, viewport)));
         // An embedded editor is a text editor without a column (`_findEditorPosition`); the preview's "no preview available"
         // model is no model of the model service (referencesWidget.ts `_previewNotAvailableMessage`), so no text editor.
-        // callStackWidget.ts creates its frames' editors with `isSimpleWidget: true`, which are no text editors.
-        for peek in group.peek_editors.iter().filter(|peek| !matches!(peek.owner, crate::editor::PeekOwner::CallStackFrame(_))) {
+        for peek in &group.peek_editors {
             if group.all_editors().any(|editor| self.is_document(editor) && std::rc::Rc::ptr_eq(&editor.model, &peek.editor.model)) {
                 visible.push((None, &peek.editor, peek.viewport));
             }

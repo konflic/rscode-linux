@@ -71,14 +71,9 @@ fn the_manage_menu_lists_the_extension_context_menu(cx: &mut TestAppContext) {
         }).collect::<Vec<_>>()
     };
     let enablement = ["Enable (disabled)", "Enable (Workspace) (disabled)", "---", "Disable", "Disable (Workspace) (disabled)", "---"];
-    let context = ["---", "Copy", "Copy Extension ID", "---", "Settings", "Apply Extension to all Profiles"];
-    assert_eq!(menu(&configured), [&enablement[..], &["Auto Update", "Auto Update (Publisher) (disabled)", "---", "Install Specific Version... (disabled)", "Uninstall"], &context[..], &["---", "Report Extension"]].concat());
+    let context = ["---", "Copy", "Copy Extension ID", "---", "Settings"];
+    assert_eq!(menu(&configured), [&enablement[..], &["Auto Update", "Auto Update (Publisher)", "---", "Install Specific Version... (disabled)", "Uninstall"], &context[..], &["---", "Report Extension"]].concat());
     assert_eq!(menu(&builtin), [&enablement[..], &["Install Specific Version... (disabled)", "Uninstall (disabled)", "---", "Copy", "Copy Extension ID"]].concat());
-    let language_pack = Extension { local: Some(ScannedExtension { id: "test.pack".into(), location: app_root.clone(), description: json!({ "contributes": { "localizations": [{ "languageId": "de" }] } }).into() }), ..configured.clone() };
-    assert!(!menu(&language_pack).contains(&"Apply Extension to all Profiles".to_owned()), "a language pack is always application scoped");
-    let scoped = Extension { local: Some(ScannedExtension { id: "test.scoped".into(), location: app_root.clone(), description: json!({ "isApplicationScoped": true }).into() }), ..configured.clone() };
-    let actions = workbench.update_in(cx, |workbench, window, _| workbench.manage_extension_actions(&scoped, false, window));
-    assert!(actions.iter().any(|action| matches!(action, MenuAction::Command { id, checked: true, .. } if id == "workbench.extensions.action.toggleApplyToAllProfiles")));
 }
 
 /// extensions.contribution.ts `SetColorThemeAction` and `SetFileIconThemeAction` items: shown for an installed

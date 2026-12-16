@@ -56,11 +56,24 @@ pub fn scan_extension(folder: &Path, is_builtin: bool) -> anyhow::Result<Scanned
     scan_extension_uncached(folder, is_builtin)
 }
 
+// Prebuilt runtimes can still advertise the old project directory and profile schemas.
+fn filter_configuration_manifest(manifest: &mut Value) {
+    if let Some(events) = manifest.get_mut("activationEvents").and_then(Value::as_array_mut) {
+        events.retain(|event| !event.as_str().is_some_and(|event| event == "onProfile" || event.starts_with("onProfile:")));
+    }
+    if let Some(rules) = manifest.pointer_mut("/contributes/jsonValidation").and_then(Value::as_array_mut) {
+        rules.retain(|rule| rule["fileMatch"].as_str().is_none_or(|pattern| !pattern.starts_with("/.rscode/") && !pattern.starts_with("%APP_SETTINGS_HOME%/profiles/")));
+    }
+}
+
 fn scan_extension_uncached(folder: &Path, is_builtin: bool) -> anyhow::Result<ScannedExtension> {
     let mut manifest: Value = serde_json::from_slice(&std::fs::read(folder.join("package.json"))?)?;
     let publisher = manifest["publisher"].as_str().unwrap_or("undefined_publisher");
     let name = manifest["name"].as_str().ok_or_else(|| anyhow::anyhow!("{} has no name", folder.display()))?;
     let id = format!("{publisher}.{name}");
+    if is_builtin && id == "vscode.configuration-editing" {
+        filter_configuration_manifest(&mut manifest);
+    }
     if let Ok(bytes) = std::fs::read(folder.join("package.nls.json"))
         && let Ok(messages) = serde_json::from_slice(&bytes)
     {
@@ -125,6 +138,25 @@ fn replace_nls_placeholders(value: &mut Value, messages: &Map<String, Value>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prebuilt_configuration_uses_global_settings_and_vscode_projects() {
+        let mut manifest = json!({
+            "activationEvents": ["onProfile", "onProfile:github", "onLanguage:json"],
+            "contributes": { "jsonValidation": [
+                { "fileMatch": "/.rscode/settings.json" },
+                { "fileMatch": "/.vscode/settings.json" },
+                { "fileMatch": "%APP_SETTINGS_HOME%/profiles/*/settings.json" },
+                { "fileMatch": "%APP_SETTINGS_HOME%/settings.json" }
+            ] }
+        });
+        filter_configuration_manifest(&mut manifest);
+        assert_eq!(manifest["activationEvents"], json!(["onLanguage:json"]));
+        assert_eq!(manifest["contributes"]["jsonValidation"], json!([
+            { "fileMatch": "/.vscode/settings.json" },
+            { "fileMatch": "%APP_SETTINGS_HOME%/settings.json" }
+        ]));
+    }
 
     #[test]
     fn replaces_string_and_object_messages() {

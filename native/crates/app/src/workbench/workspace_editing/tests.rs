@@ -312,39 +312,6 @@ fn an_extension_adds_a_file_folder_without_its_trailing_separators(cx: &mut Test
     assert_eq!(uris, ["a", "b"].map(|folder| Uri::file(&dir.join(folder).to_string_lossy()).to_string(false)));
 }
 
-/// abstractWorkspaceEditingService.ts `createAndEnterWorkspace` and `saveWorkspaceAs`: a window on a profile other
-/// than the default gives it to the untitled workspace it creates and to the file it saves the workspace as.
-#[gpui::test]
-fn a_new_workspace_keeps_the_window_profile(cx: &mut TestAppContext) {
-    use crate::user_data_profile::UserDataProfilesService;
-    let user_data = crate::workbench::user_data_profile::tests::profiles_service(&crate::test_name(), cx);
-    let dir = user_data.join("folders");
-    std::fs::create_dir_all(dir.join("a")).unwrap();
-    cx.update(|cx| {
-        let shared_storage = Arc::new(Mutex::new(storage::Storage::in_memory()));
-        cx.set_global(crate::AppState { args: Vec::new(), runtime: exthost::Runtime::Bun, user_data: user_data.clone(), app_root: dir.clone(), builtins: Vec::new(), user_extensions_folder: dir.join("extensions"), shared_storage });
-    });
-    let mut request = crate::WindowRequest::default();
-    request.profile.name = Some("Work".into());
-    let handle = cx.update(|cx| crate::workbench::user_data_profile::tests::open_window(request, cx));
-    let profile_of = |file: &Path, cx: &mut TestAppContext| {
-        let workspace = storage::profiles::WorkspaceId::Uri(crate::editor_history::file_uri_string(file));
-        cx.read(|cx| cx.global::<UserDataProfilesService>().profiles.profile_for_workspace(&workspace).map(|profile| profile.name.clone()))
-    };
-
-    handle.update(cx, |workbench, window, cx| workbench.create_and_enter_workspace(vec![file_folder_to_add(dir.join("a"), None)], None, window, cx)).unwrap();
-    // The folder change restarts the file watcher, whose thread reports to the test scheduler.
-    cx.executor().allow_parking();
-    cx.run_until_parked();
-    let untitled = handle.read_with(cx, |workbench, _| workbench.workspace().unwrap().file.clone().unwrap()).unwrap();
-    assert_eq!(profile_of(&untitled, cx).as_deref(), Some("Work"));
-
-    let target = dir.join("saved.code-workspace");
-    handle.update(cx, |workbench, window, cx| workbench.save_workspace_as(target.clone(), window, cx)).unwrap();
-    cx.run_until_parked();
-    assert_eq!(profile_of(&target, cx).as_deref(), Some("Work"));
-}
-
 /// A workspace whose first folder is of another scheme (`vscode-vfs`) at a local path holding the files a disk reader
 /// would find there, and a `file` folder holding the same files.
 fn workbench_with_a_vfs_folder<'a>(name: &str, cx: &'a mut TestAppContext) -> (std::path::PathBuf, gpui::Entity<Workbench>, &'a mut gpui::VisualTestContext) {

@@ -38,6 +38,40 @@ impl Workbench {
     }
 }
 
+/// Linux uses Ctrl for links by default. Assigning Ctrl to multi-cursor swaps the two gestures.
+#[derive(Clone, Copy)]
+pub(super) enum LinkModifier {
+    Ctrl,
+    Alt,
+}
+
+impl LinkModifier {
+    pub(super) fn for_multi_cursor(setting: &str) -> Self {
+        if setting == "ctrlCmd" { Self::Alt } else { Self::Ctrl }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Ctrl => "Ctrl + click",
+            Self::Alt => "Alt + click",
+        }
+    }
+
+    /// The second key adds cursors or opens a definition to the side.
+    pub(super) fn keys(self, modifiers: gpui::Modifiers) -> (bool, bool) {
+        match self {
+            Self::Ctrl => (modifiers.control, modifiers.alt),
+            Self::Alt => (modifiers.alt, modifiers.control),
+        }
+    }
+}
+
+impl Workbench {
+    pub(super) fn link_modifiers(&self, modifiers: gpui::Modifiers) -> (bool, bool) {
+        LinkModifier::for_multi_cursor(self.active_editor_option(&MULTI_CURSOR_MODIFIER)).keys(modifiers)
+    }
+}
+
 /// editorOptions.ts `Constants.MAX_SAFE_SMALL_INTEGER`.
 const MAX_SAFE_SMALL_INTEGER: usize = (1 << 30) - 1;
 /// fontInfo.ts `EDITOR_FONT_DEFAULTS.fontSize`.

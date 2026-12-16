@@ -1,4 +1,4 @@
-//! `workbench.action.restartExtensionHost` and the restart a profile switch needs (`stopExtensionHosts`, then
+//! `workbench.action.restartExtensionHost` (`stopExtensionHosts`, then
 //! `startExtensionHosts`): the host is told to terminate, what it registered in the workbench is disposed as each
 //! MainThread* `dispose` does, and a new host starts with the window's current extensions, settings and storage.
 
@@ -29,7 +29,7 @@ impl Workbench {
         });
     }
 
-    /// `stopExtensionHosts` then, unless vetoed, `startExtensionHosts`, with the user extensions of the current profile.
+    /// `stopExtensionHosts` then, unless vetoed, `startExtensionHosts`, with the installed user extensions.
     pub(crate) fn restart_extension_host(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
         let stopped = self.stop_extension_hosts(reason, window, cx);
         cx.spawn_in(window, async move |workbench, cx| {

@@ -518,7 +518,7 @@ impl Workbench {
     /// screen reader reads the tree.
     pub(super) fn editor_accessibility<E: StatefulInteractiveElement>(&self, element: E, editor: &OpenEditor, window: &Window) -> E {
         let label = match self.editor_option(editor, &ACCESSIBILITY_SUPPORT) {
-            "off" => "The editor is not accessible at this time. To enable screen reader optimized mode, use ⇧⌥F1".to_owned(),
+            "off" => self.keybindings.resolver.append_keybinding("Screen reader optimized mode is off. Open Accessibility Help", "editor.action.accessibilityHelp", &self.context_keys),
             _ => self.editor_option(editor, &ARIA_LABEL),
         };
         let element = element.role(Role::MultilineTextInput).aria_label(label);

@@ -80,7 +80,7 @@ impl Workbench {
         let (reply_sender, replies) = channel();
         let reply_sender = WakingSender::new(reply_sender, inbox.waker());
         let (main_thread_sender, main_thread_requests) = unbounded::<HostRequest>();
-        let user = self.extensions_viewlet.user.as_ref().expect("the user extensions are set at startup").clone_for_profile();
+        let user = self.extensions_viewlet.user.as_ref().expect("the user extensions are set at startup").clone();
         let extensions = WindowExtensions { builtins: self.extensions_viewlet.builtins.clone(), user, running: self.extensions.clone(), proposed_api: self.proposed_api.clone() };
         let main_thread = WorkbenchMainThread { requests: main_thread_sender, messages, waiting: Vec::new(), content_providers: Default::default(), extensions };
         let window_state = WindowState {

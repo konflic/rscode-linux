@@ -1,10 +1,11 @@
 //! `workbench.action.importSettings` and its first-run offer (port feature, Artur): pick an installed VS Code,
-//! Cursor or VSCodium, see what will be imported, and write it into the current profile; the extensions are
+//! Cursor or VSCodium, see what will be imported, and write it into RSCode; the extensions are
 //! installed again from Open VSX, and the ones Open VSX cannot give are copied from that editor's extensions folder.
 
 use exthost::extension_management::Job;
 use gpui::{Context, Window};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+use storage::Storage;
 
 use super::Workbench;
 use crate::commands::Outcome;
@@ -13,7 +14,19 @@ use crate::notifications::Severity;
 use crate::quick_input::{Entry, Item, Kind, QuickInput};
 use crate::settings_import::{self, Import, Source, Target};
 
-/// Profile storage: the first-run offer was shown.
+fn store_user_state(global_state: &mut Storage, storage: &Map<String, Value>) {
+    const TARGET_KEY: &str = "__$__targetStorageMarker";
+    let mut targets: Map<String, Value> = global_state.get(TARGET_KEY).and_then(|targets| serde_json::from_str(targets).ok()).unwrap_or_default();
+    for (key, value) in storage {
+        global_state.set(key, value.as_str().map_or_else(|| value.to_string(), str::to_owned));
+        targets.insert(key.clone(), json!(0));
+    }
+    if !storage.is_empty() {
+        global_state.set(TARGET_KEY, Value::Object(targets).to_string());
+    }
+}
+
+/// Global storage: the first-run offer was shown.
 const OFFERED_KEY: &str = "settingsImport.offered";
 
 impl Workbench {
@@ -77,7 +90,7 @@ impl Workbench {
         ];
         let mut input = QuickInput::new(0, Kind::QuickPick);
         input.title = Some(format!("Import from {}", source.name));
-        input.placeholder = Some("Select what to import into the current profile".into());
+        input.placeholder = Some("Select what to import into RSCode".into());
         input.can_select_many = true;
         let items: Vec<Entry> = parts
             .iter()
@@ -111,16 +124,15 @@ impl Workbench {
 
     fn write_settings_import(&mut self, source: &Source, import: Import, window: &mut Window, cx: &mut Context<Self>) {
         let name = source.name;
-        let Some(profile) = self.user_data_profiles.state.as_ref().map(|state| state.current.clone()) else { return };
-        let settings_file = self.settings.lock().unwrap().user_files().settings.clone();
-        let target = Target { settings: &settings_file, keybindings: &profile.keybindings_resource, snippets_home: &profile.snippets_home };
+        let user = self.settings.lock().unwrap().user_home().to_path_buf();
+        let target = Target { settings: &user.join("settings.json"), keybindings: &user.join("keybindings.json"), snippets_home: &user.join("snippets") };
         let written = settings_import::write(&import, &target, &self.settings.lock().unwrap().configuration);
         let written = match written {
             Ok(written) => written,
             Err(error) => return self.notify_error(error),
         };
         self.reload_changed_settings_files(cx);
-        crate::profile_template::store_user_state(&mut self.profile_storage.lock().unwrap(), &import.ui_state);
+        store_user_state(&mut self.profile_storage.lock().unwrap(), &import.ui_state);
         let recently_opened = import.recently_opened.len();
         if recently_opened > 0 {
             crate::recently_opened::append(&mut self.shared_storage.lock().unwrap(), import.recently_opened);
@@ -222,18 +234,14 @@ pub(super) mod tests {
         std::fs::create_dir_all(&user).unwrap();
         let settings = std::sync::Arc::new(std::sync::Mutex::new(config::service::Settings::load(config::registry::Registry::with_extensions(&[]), user.clone(), None)));
         let (workbench, cx) = cx.add_window_view(|_, cx| {
-            let mut profiles = crate::user_data_profile::UserDataProfilesService::load(&dir.join("data"), &dir.join("extensions"));
-            let profile = profiles.resolve(None, None, false, false);
-            cx.set_global(profiles);
             let mut workbench = Workbench::new(theme, app_root.clone(), None, Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx);
-            workbench.set_user_data_profiles(profile, cx);
             workbench.load_keybindings(crate::keybindings::default_keybindings(&[]), user.join("keybindings.json"));
             workbench
         });
         workbench.update_in(cx, |workbench, window, cx| workbench.pick_settings_import_contents(source, window, cx));
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
-        let keybindings = workbench.read_with(cx, |workbench, _| workbench.user_data_profiles.state.as_ref().unwrap().current.keybindings_resource.clone());
+        let keybindings = user.join("keybindings.json");
         assert!(std::fs::read_to_string(user.join("settings.json")).unwrap().contains(r#""editor.fontSize": 17"#));
         assert!(std::fs::read_to_string(keybindings).unwrap().contains("cmd+alt+7"));
         workbench.read_with(cx, |workbench, _| {
@@ -272,7 +280,7 @@ pub(super) mod tests {
         url
     }
 
-    /// A window whose profile lives in a fresh temporary `dir`, installing from `store_url`.
+    /// A window whose user data lives in a fresh temporary `dir`, installing from `store_url`.
     fn import_window<'a>(name: &str, store_url: String, cx: &'a mut TestAppContext) -> (gpui::Entity<Workbench>, &'a mut gpui::VisualTestContext, std::path::PathBuf) {
         let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
         let themes = exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
@@ -283,11 +291,7 @@ pub(super) mod tests {
         std::fs::create_dir_all(&user).unwrap();
         let settings = std::sync::Arc::new(std::sync::Mutex::new(config::service::Settings::load(config::registry::Registry::with_extensions(&[]), user.clone(), None)));
         let (workbench, cx) = cx.add_window_view(|_, cx| {
-            let mut profiles = crate::user_data_profile::UserDataProfilesService::load(&dir.join("data"), &dir.join("extensions"));
-            let profile = profiles.resolve(None, None, false, false);
-            cx.set_global(profiles);
             let mut workbench = Workbench::new(theme, app_root.clone(), None, Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx);
-            workbench.set_user_data_profiles(profile, cx);
             workbench.stores = exthost::stores::test_support::product_gallery(&store_url, &crate::VERSION);
             workbench
         });

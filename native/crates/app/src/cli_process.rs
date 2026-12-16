@@ -1,4 +1,4 @@
-//! cliProcessMain.ts `doRun` with extensionManagementCLI.ts: the extension commands on the profile's user extensions,
+//! cliProcessMain.ts `doRun` with extensionManagementCLI.ts: the extension commands on the user extensions,
 //! in the CLI process, without a window. `out` is the CLI's `ConsoleLogger` info output; errors go to stderr.
 
 use std::io::Write;
@@ -12,7 +12,6 @@ use exthost::scan::ScannedExtension;
 
 use crate::argv::{ParsedArgs, Value};
 use crate::extensions_model::CATEGORIES;
-use crate::user_data_profile::UserDataProfilesService;
 
 const USE_ID: &str = "Make sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp";
 
@@ -24,21 +23,12 @@ pub fn handles(args: &ParsedArgs) -> bool {
 /// `system` is what `getInstalled` adds to the user extensions: the built-ins.
 pub fn run(args: &ParsedArgs, user_data: &Path, working_dir: &Path, system: &[ScannedExtension], out: &mut dyn Write) -> anyhow::Result<()> {
     let extensions_folder = args.string("extensions-dir").map_or_else(|| user_data.join("extensions"), PathBuf::from);
-    let profiles = UserDataProfilesService::load(user_data, &extensions_folder).profiles;
-    let profile = match args.string("profile") {
-        Some(name) => match profiles.profiles().into_iter().find(|profile| profile.name == name) {
-            Some(profile) => profile,
-            None => bail!("Profile '{name}' not found."),
-        },
-        None => profiles.default_profile().clone(),
-    };
-    let user = UserExtensions { extensions_file: profile.extensions_resource, profiles_home: Some(profiles.profiles_home.clone()), ..UserExtensions::new(extensions_folder, &crate::VERSION) };
+    let user = UserExtensions::new(extensions_folder, &crate::VERSION);
     let list = |id: &str| match args.values.get(id) {
         Some(Value::List(values)) => values.clone(),
         _ => Vec::new(),
     };
-    // cliProcessMain.ts reads the default profile's settings whatever `--profile` is.
-    let default_settings = default_profile_settings(&profiles.default_profile().settings_resource);
+    let default_settings = user_settings(&crate::user_paths::settings_home(user_data).join("settings.json"));
     let installer = Installer {
         user: &user,
         system,
@@ -65,7 +55,7 @@ pub fn run(args: &ParsedArgs, user_data: &Path, working_dir: &Path, system: &[Sc
     Ok(())
 }
 
-fn default_profile_settings(settings_file: &Path) -> serde_json::Value {
+fn user_settings(settings_file: &Path) -> serde_json::Value {
     let text = std::fs::read_to_string(settings_file).unwrap_or_default();
     config::json::parse(&text, &mut Vec::new(), Default::default()).unwrap_or_default()
 }
@@ -75,7 +65,7 @@ fn verify_signature(settings: &serde_json::Value) -> bool {
     settings.get("extensions.verifySignature").and_then(serde_json::Value::as_bool).unwrap_or(true)
 }
 
-/// The stores of the default profile's settings, the setting's default and the policies, as cliProcessMain.ts reads
+/// The stores of user settings, the setting's default and the policies, as cliProcessMain.ts reads
 /// them through its policy service.
 fn stores(settings: &serde_json::Value) -> Stores {
     let registry = config::registry::Registry::core();

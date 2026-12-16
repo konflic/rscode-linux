@@ -101,9 +101,9 @@ fn the_title_bar_menus_toggle_the_command_center_and_the_layout_controls(cx: &mu
     assert_eq!(menu_titles(&workbench, cx), ["Configure Keybinding", "---", "Command Center [x]", "Navigation Controls [x]", "Layout Controls [x]"]);
     cx.simulate_keystrokes("escape");
 
-    // Cmd+click over the title shows the title's menu, which leads with the file's path, from the file up to `/`.
-    let cmd = Modifiers { platform: true, ..Modifiers::default() };
-    cx.simulate_click(title, cmd);
+    // Ctrl+click over the title shows the title's menu, which leads with the file's path, from the file up to `/`.
+    let ctrl = Modifiers::control();
+    cx.simulate_click(title, ctrl);
     assert!(workbench.read_with(cx, |workbench, _| workbench.quick_inputs.current().is_none()), "the title's menu, not Quick Open");
     let titles = menu_titles(&workbench, cx);
     let path_items = titles.iter().position(|title| title == "---").unwrap();

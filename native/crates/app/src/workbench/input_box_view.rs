@@ -50,17 +50,15 @@ pub enum InputId {
     NotebookFind,
     NotebookReplace,
     Rename,
-    ProfileName,
     IconSelectSearch,
     CommentsFilter,
     DebugConsoleFilter,
-    TestingFilter,
     TrustedPath,
     /// One of the custom dialog's inputs (dialog.ts `inputs`).
     Dialog(usize),
 }
 
-const INPUTS: [InputId; 31] = [
+const INPUTS: [InputId; 29] = [
     InputId::QuickInput,
     InputId::Explorer,
     InputId::ExplorerFind,
@@ -86,11 +84,9 @@ const INPUTS: [InputId; 31] = [
     InputId::NotebookFind,
     InputId::NotebookReplace,
     InputId::Rename,
-    InputId::ProfileName,
     InputId::IconSelectSearch,
     InputId::CommentsFilter,
     InputId::DebugConsoleFilter,
-    InputId::TestingFilter,
     InputId::TrustedPath,
 ];
 
@@ -196,14 +192,12 @@ impl Workbench {
             InputId::ExtensionsSearch => &self.extensions_viewlet.search_view,
             InputId::SettingsSearch => &self.settings_editor.search_view,
             InputId::SettingsValue => &self.settings_editor.value_view,
-            InputId::ProfileName => &self.user_data_profiles.editor.name_view,
-            InputId::IconSelectSearch => self.icon_select.picker.as_ref().map_or(&self.user_data_profiles.editor.name_view, |picker| &picker.search_view),
+            InputId::IconSelectSearch => self.icon_select.picker.as_ref().map_or(&self.settings_editor.value_view, |picker| &picker.search_view),
             InputId::SettingsListKey => &self.settings_editor.list.key_view,
             InputId::SettingsListValue => &self.settings_editor.list.value_view,
             InputId::DebugView => &self.debug_view.input_view,
             InputId::BreakpointWidget => &self.debug_view.widget_view,
             InputId::CommentsFilter => &self.comments.view.filter_view,
-            InputId::TestingFilter => &self.testing_view.filter.view,
             InputId::DebugConsoleFilter => &self.debug_console.filter_view,
             InputId::DebugConsole => &self.debug_console.input_view,
             InputId::TerminalFind => &self.terminal_view.find.view,
@@ -235,17 +229,15 @@ impl Workbench {
             InputId::ExtensionsSearch => &mut self.extensions_viewlet.search_view,
             InputId::SettingsSearch => &mut self.settings_editor.search_view,
             InputId::SettingsValue => &mut self.settings_editor.value_view,
-            InputId::ProfileName => &mut self.user_data_profiles.editor.name_view,
             InputId::IconSelectSearch => match &mut self.icon_select.picker {
                 Some(picker) => &mut picker.search_view,
-                None => &mut self.user_data_profiles.editor.name_view,
+                None => &mut self.settings_editor.value_view,
             },
             InputId::SettingsListKey => &mut self.settings_editor.list.key_view,
             InputId::SettingsListValue => &mut self.settings_editor.list.value_view,
             InputId::DebugView => &mut self.debug_view.input_view,
             InputId::BreakpointWidget => &mut self.debug_view.widget_view,
             InputId::CommentsFilter => &mut self.comments.view.filter_view,
-            InputId::TestingFilter => &mut self.testing_view.filter.view,
             InputId::DebugConsoleFilter => &mut self.debug_console.filter_view,
             InputId::DebugConsole => &mut self.debug_console.input_view,
             InputId::TerminalFind => &mut self.terminal_view.find.view,
@@ -280,14 +272,12 @@ impl Workbench {
             InputId::ExtensionsSearch => &self.extensions_viewlet.search_focus,
             InputId::SettingsSearch => &self.settings_editor.search_focus,
             InputId::SettingsValue => &self.settings_editor.value_focus,
-            InputId::ProfileName => self.user_data_profiles.editor.name_focus.as_ref().unwrap_or(&self.settings_editor.value_focus),
             InputId::IconSelectSearch => self.icon_select.search_focus.as_ref().unwrap_or(&self.settings_editor.value_focus),
             InputId::SettingsListKey => &self.settings_editor.list.key_focus,
             InputId::SettingsListValue => &self.settings_editor.list.value_focus,
             InputId::DebugView => &self.debug_view.input_focus,
             InputId::BreakpointWidget => &self.debug_view.widget_focus,
             InputId::CommentsFilter => &self.comments.view.filter_focus,
-            InputId::TestingFilter => &self.testing_view.filter.focus,
             InputId::DebugConsoleFilter => &self.debug_console.filter_focus,
             InputId::DebugConsole => &self.debug_console.input_focus,
             InputId::TerminalFind => &self.terminal_view.find.focus,
@@ -319,14 +309,12 @@ impl Workbench {
             InputId::ExtensionsSearch => Some(&self.extensions_viewlet.search),
             InputId::SettingsSearch => Some(&self.settings_editor.search),
             InputId::SettingsValue => self.settings_editor.value.as_ref().map(|(_, input)| input),
-            InputId::ProfileName => Some(&self.user_data_profiles.editor.name),
             InputId::IconSelectSearch => self.icon_select.picker.as_ref().map(|picker| &picker.search),
             InputId::SettingsListKey => Some(&self.settings_editor.list.key),
             InputId::SettingsListValue => Some(&self.settings_editor.list.value),
             InputId::DebugView => self.debug_view.editing.as_ref().map(|_| &self.debug_view.input),
             InputId::BreakpointWidget => self.breakpoint_widget.as_ref().map(|widget| &widget.input),
             InputId::CommentsFilter => Some(&self.comments.view.filter),
-            InputId::TestingFilter => Some(&self.testing_view.filter.input),
             InputId::DebugConsoleFilter => Some(&self.debug_console.filter),
             InputId::DebugConsole => Some(&self.debug_console.input),
             InputId::TerminalFind => Some(&self.terminal_view.find.input),
@@ -430,10 +418,6 @@ impl Workbench {
                 self.edit_settings_value(edit, window, cx);
                 Outcome::done()
             }
-            InputId::ProfileName => {
-                self.edit_profile_name(edit, cx);
-                Outcome::done()
-            }
             InputId::IconSelectSearch => {
                 self.edit_icon_select_search(edit, cx);
                 Outcome::done()
@@ -452,10 +436,6 @@ impl Workbench {
             }
             InputId::CommentsFilter => {
                 self.edit_comments_filter(edit, window, cx);
-                Outcome::done()
-            }
-            InputId::TestingFilter => {
-                self.edit_testing_filter(edit, window, cx);
                 Outcome::done()
             }
             InputId::DebugConsoleFilter => {
@@ -556,19 +536,9 @@ impl Workbench {
             self.edit_input_box(id, window, cx, |input| input.insert(None, "\n"));
             return;
         }
-        if modifiers.control || self.input_view(id).marked.is_some() {
+        if modifiers.platform || modifiers.alt || self.input_view(id).marked.is_some() {
             return;
         }
-        let word = modifiers.alt;
-        let line = modifiers.platform;
-        let motion = |back: bool| match (back, line, word) {
-            (true, true, _) => Motion::Home,
-            (false, true, _) => Motion::End,
-            (true, false, true) => Motion::WordLeft,
-            (false, false, true) => Motion::WordRight,
-            (true, false, false) => Motion::Left,
-            (false, false, false) => Motion::Right,
-        };
         if let InputId::Search(field) = id
             && self.search_input_key(field, keystroke, window, cx)
         {
@@ -581,11 +551,30 @@ impl Workbench {
             cx.stop_propagation();
             return;
         }
+        if matches!(id, InputId::Find | InputId::Replace) && self.find_input_key(id, keystroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if modifiers.control {
+            let extend = modifiers.shift;
+            let edit: fn(&mut InputBox, bool) = match keystroke.key.as_str() {
+                "left" => |input, extend| input.move_caret(Motion::WordLeft, extend),
+                "right" => |input, extend| input.move_caret(Motion::WordRight, extend),
+                "home" => |input, extend| input.move_caret(Motion::ValueStart, extend),
+                "end" => |input, extend| input.move_caret(Motion::ValueEnd, extend),
+                "backspace" => |input, _| input.delete(Motion::WordLeft),
+                "delete" => |input, _| input.delete(Motion::WordRight),
+                _ => return,
+            };
+            cx.stop_propagation();
+            self.edit_input_box(id, window, cx, |input| edit(input, extend));
+            return;
+        }
         if id == InputId::Explorer && self.explorer_input_key(&keystroke.key, window, cx) {
             cx.stop_propagation();
             return;
         }
-        if id == InputId::TrustedPath && !modifiers.platform && !modifiers.alt && !modifiers.shift && self.trusted_path_input_key(&keystroke.key, window, cx) {
+        if id == InputId::TrustedPath && !modifiers.shift && self.trusted_path_input_key(&keystroke.key, window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -609,28 +598,22 @@ impl Workbench {
             cx.stop_propagation();
             return;
         }
-        if matches!(id, InputId::Find | InputId::Replace) && self.find_input_key(id, keystroke, window, cx) {
-            cx.stop_propagation();
-            return;
-        }
         if matches!(id, InputId::NotebookFind | InputId::NotebookReplace) && self.notebook_find_input_key(id, keystroke, window, cx) {
             cx.stop_propagation();
             return;
         }
         let extend = modifiers.shift;
         let edit: Box<dyn FnOnce(&mut InputBox)> = match keystroke.key.as_str() {
-            "left" => Box::new(move |input| input.move_caret(motion(true), extend)),
-            "right" => Box::new(move |input| input.move_caret(motion(false), extend)),
+            "left" => Box::new(move |input| input.move_caret(Motion::Left, extend)),
+            "right" => Box::new(move |input| input.move_caret(Motion::Right, extend)),
             "home" => Box::new(move |input| input.move_caret(Motion::Home, extend)),
             "end" => Box::new(move |input| input.move_caret(Motion::End, extend)),
-            "up" if line => Box::new(move |input| input.move_caret(Motion::ValueStart, extend)),
-            "down" if line => Box::new(move |input| input.move_caret(Motion::ValueEnd, extend)),
             "up" | "down" if self.input_box(id).is_some_and(|input| input.value.contains('\n')) => {
                 let Some(target) = self.input_vertical_target(id, keystroke.key == "down") else { return };
                 Box::new(move |input| input.selection = if extend { (input.selection.0, target) } else { (target, target) })
             }
-            "backspace" => Box::new(move |input| input.delete(motion(true))),
-            "delete" => Box::new(move |input| input.delete(motion(false))),
+            "backspace" => Box::new(move |input| input.delete(Motion::Left)),
+            "delete" => Box::new(move |input| input.delete(Motion::Right)),
             // Tab moves the focus between the widget's controls; the input is the only one the port draws focusable.
             "tab" => Box::new(|_| {}),
             _ => return,
@@ -746,14 +729,12 @@ impl Workbench {
                 InputId::ExtensionsSearch => "extensions-search-text".into(),
                 InputId::SettingsSearch => "settings-search-text".into(),
                 InputId::SettingsValue => "settings-value-text".into(),
-                InputId::ProfileName => "profile-name-text".into(),
                 InputId::IconSelectSearch => "icon-select-search-text".into(),
                 InputId::SettingsListKey => "settings-list-key-text".into(),
                 InputId::SettingsListValue => "settings-list-value-text".into(),
                 InputId::DebugView => "debug-view-input-text".into(),
                 InputId::BreakpointWidget => "breakpoint-widget-input-text".into(),
                 InputId::CommentsFilter => "comments-filter-text".into(),
-                InputId::TestingFilter => "testing-filter-text".into(),
                 InputId::DebugConsoleFilter => "debug-console-filter-text".into(),
                 InputId::DebugConsole => "debug-console-input-text".into(),
                 InputId::TerminalFind => "terminal-find-text".into(),

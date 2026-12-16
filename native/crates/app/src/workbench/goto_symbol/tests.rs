@@ -137,16 +137,12 @@ fn goto_preference_walks_the_results_with_f12(cx: &mut TestAppContext) {
     });
 }
 
-fn cmd() -> gpui::Modifiers {
-    gpui::Modifiers { platform: true, ..Default::default() }
-}
-
-/// goToDefinitionAtPosition.ts: Cmd over a word with one definition links it with a preview of the definition's
-/// source; releasing Cmd removes the link, a Cmd+click goes to the definition.
+/// goToDefinitionAtPosition.ts: Ctrl over a word with one definition links it with a preview of the definition's
+/// source; releasing Ctrl removes the link, a Ctrl+click goes to the definition.
 #[gpui::test]
-fn cmd_over_a_word_links_it_and_cmd_click_goes_to_the_definition(cx: &mut TestAppContext) {
+fn ctrl_over_a_word_links_it_and_ctrl_click_goes_to_the_definition(cx: &mut TestAppContext) {
     let (workbench, cx, receiver, dir) = open(cx, "link", "function foo() {\n  return 1;\n}\nfoo();\n");
-    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(3, 1.2, cmd(), false, cx));
+    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(3, 1.2, gpui::Modifiers::control(), false, cx));
     cx.run_until_parked();
     let definition = json!({ "uri": { "scheme": "file", "path": dir.join("a.txt").to_string_lossy() }, "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 3, "endColumn": 2 } });
     answer(&receiver, "$provideDefinition", json!([definition]), cx);
@@ -159,20 +155,20 @@ fn cmd_over_a_word_links_it_and_cmd_click_goes_to_the_definition(cx: &mut TestAp
         assert_eq!(value[0]["value"], "\n```plaintext\nfunction foo() {\n  return 1;\n}\n```\n");
     });
     // The same word asks no provider again.
-    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(3, 2.4, cmd(), false, cx));
+    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(3, 2.4, gpui::Modifiers::control(), false, cx));
     assert!(receiver.try_iter().all(|message| message.method != "$provideDefinition"));
     workbench.update(cx, |workbench, cx| workbench.definition_link_modifiers_changed(gpui::Modifiers::default(), cx));
     workbench.read_with(cx, |workbench, _| assert!(workbench.definition_link_styles(workbench.editors.active().unwrap(), 3, 4).is_empty()));
     workbench.update_in(cx, |workbench, window, cx| {
-        workbench.definition_link_mouse_down(3, cmd());
-        workbench.definition_link_mouse_up(3, 1.2, cmd(), 1, window, cx);
+        workbench.definition_link_mouse_down(3, gpui::Modifiers::control());
+        workbench.definition_link_mouse_up(3, 1.2, gpui::Modifiers::control(), 1, window, cx);
     });
     cx.run_until_parked();
     answer(&receiver, "$provideDefinition", json!([definition]), cx);
     workbench.read_with(cx, |workbench, _| assert_eq!(workbench.editors.active().unwrap().selection().head, Position::new(0, 0)));
 }
 
-/// inlayHintsLocations.ts `goToDefinitionWithLocation` (sticky scroll's Cmd+click): the providers are asked at the
+/// inlayHintsLocations.ts `goToDefinitionWithLocation` (sticky scroll's Ctrl+click): the providers are asked at the
 /// span's start, the cursor stays where it is when nothing is found, and the peek opens over the span
 /// (zoneWidget.ts `show` selects it).
 #[gpui::test]
@@ -202,17 +198,17 @@ fn go_to_definition_with_location_asks_at_the_span_and_keeps_the_cursor(cx: &mut
     });
 }
 
-/// Several definitions link the word with a count; without Cmd, or past the line's end, nothing is asked.
+/// Several definitions link the word with a count; without Ctrl, or past the line's end, nothing is asked.
 #[gpui::test]
 fn several_definitions_link_the_word_with_a_count(cx: &mut TestAppContext) {
     let (workbench, cx, receiver, dir) = open(cx, "link-count", "foo\nbar foo\n");
     workbench.update(cx, |workbench, cx| {
         workbench.definition_link_mouse_moved(1, 5.5, gpui::Modifiers::default(), false, cx);
-        workbench.definition_link_mouse_moved(1, 7.5, cmd(), false, cx);
+        workbench.definition_link_mouse_moved(1, 7.5, gpui::Modifiers::control(), false, cx);
     });
     cx.run_until_parked();
     assert!(receiver.try_iter().all(|message| message.method != "$provideDefinition"));
-    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(1, 5.5, cmd(), false, cx));
+    workbench.update(cx, |workbench, cx| workbench.definition_link_mouse_moved(1, 5.5, gpui::Modifiers::control(), false, cx));
     cx.run_until_parked();
     answer(&receiver, "$provideDefinition", json!([link(&dir, 1, 1, 4), link(&dir, 2, 5, 8)]), cx);
     workbench.read_with(cx, |workbench, _| {

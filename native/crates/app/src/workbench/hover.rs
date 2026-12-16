@@ -153,11 +153,6 @@ impl HoverOptions {
         HoverOptions { instant: false, ..Self::managed() }
     }
 
-    /// `showInstantHover` with `HoverPosition.BELOW` and `showPointer`: the profile icon picker.
-    pub fn sticky_below() -> Self {
-        HoverOptions { position: HoverPosition::Below, ..Self::instant() }
-    }
-
     /// compositeBarActions.ts: `HoverStyle.Pointer` on the side away from the side bar.
     pub fn composite_bar(position: HoverPosition) -> Self {
         HoverOptions { position, follows_mouse: false, instant: false, group: Some("composite-bar-actions"), max_height_ratio: 0.5, paragraph_margin: None, sticky: false, anchor_right: false, hide_on_key_down: true, extra_padding_x: 0. }
@@ -784,7 +779,7 @@ impl Workbench {
                 span.focused = true;
             }
         }
-        let style = MarkdownStyle { font_size: FONT_SIZE, line_height: LINE_HEIGHT, foreground: self.foreground_or("editorHoverWidget.foreground"), link_foreground: self.hover_link_color("textLink.foreground"), action_handler: Some(Self::open_hover_link), code_foreground: None, code_background: Some(self.color("textCodeBlock.background")), selectable: false, code_font: None };
+        let style = MarkdownStyle { font_size: FONT_SIZE, line_height: LINE_HEIGHT, foreground: self.foreground_or("editorHoverWidget.foreground"), link_foreground: self.hover_link_color("textLink.foreground"), action_handler: Some(Self::open_hover_link), code_foreground: None, code_background: Some(self.color("textCodeBlock.background")), code_font: None };
         let measured = hover.measured.clone();
         let measure = canvas(
             move |bounds, window, cx| {

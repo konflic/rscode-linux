@@ -1,6 +1,4 @@
-//! The browser's text selection over text drawn with `user-select: text`: the Test Results markdown message and the
-//! Debug Console (repl.css). One selection per window, as the browser's; each surface keeps its own texts, so a part
-//! that redraws alone (part_view.rs) replaces only its own.
+//! Text selection for the Debug Console (repl.css).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -42,13 +40,6 @@ impl TextSelection {
 
     pub(super) fn is_collapsed(&self) -> bool {
         self.anchor == self.head
-    }
-
-    /// Drops the selection when it is in `surface`, whose content changed under it.
-    pub(super) fn collapse_in(&mut self, surface: TextSurface) {
-        if self.surface == surface {
-            self.head = self.anchor;
-        }
     }
 
     /// Starts drawing `surface` again: its texts are the ones taken from here on.

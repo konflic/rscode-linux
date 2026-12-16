@@ -187,11 +187,9 @@ fn backup_files_read_write_and_resolve() {
 /// What `doWriteFileAtomic` leaves: a `.vsctmp` file renamed over the target replaces the file, so a hard link to it
 /// keeps the old content; a plain write would change both.
 #[test]
-fn writes_the_profile_files_atomically() {
+fn writes_the_user_files_atomically() {
     let mut test = setup("atomic");
-    let profile = test.user_home.join("profiles/1a2b");
-    std::fs::create_dir_all(&profile).unwrap();
-    for file in [test.user_home.join("settings.json"), test.user_home.join("tasks.json"), profile.join("extensions.json")] {
+    for file in [test.user_home.join("settings.json"), test.user_home.join("tasks.json"), test.user_home.join("keybindings.json")] {
         std::fs::write(&file, "old").unwrap();
         let link = file.with_extension("link");
         std::fs::hard_link(&file, &link).unwrap();

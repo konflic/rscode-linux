@@ -127,48 +127,6 @@ fn an_arriving_icon_redraws_the_rows_view_alone(cx: &mut gpui::TestAppContext) {
     assert_eq!(workbench_notified.get(), 0, "the workbench stays unnotified");
 }
 
-/// extensionsWorkbenchService.ts `toggleApplyExtensionToAllProfiles`: the pack members change scope with the pack,
-/// a language pack among them stays as it is.
-#[gpui::test]
-fn apply_to_all_profiles_toggles_the_pack_and_its_members(cx: &mut gpui::TestAppContext) {
-    let root = std::env::temp_dir().join(format!("apply-to-all-profiles-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let user = UserExtensions::new(root.join("extensions"), "1.147.0");
-    let manifests = [
-        ("pack", serde_json::json!({ "extensionPack": ["port.member", "port.de"] })),
-        ("member", serde_json::json!({})),
-        ("de", serde_json::json!({ "contributes": { "localizations": [{ "languageId": "de" }] } })),
-    ];
-    for (name, extra) in manifests {
-        let folder = root.join(name);
-        std::fs::create_dir_all(&folder).unwrap();
-        let mut manifest = serde_json::json!({ "name": name, "publisher": "port", "version": "1.0.0", "engines": { "vscode": "^1.80.0" } });
-        manifest.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        std::fs::write(folder.join("package.json"), manifest.to_string()).unwrap();
-        user.install_folder(&folder).unwrap();
-    }
-    let app_root = std::path::Path::new(env!("VSCODE_SRC")).to_path_buf();
-    let themes = exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
-    let theme = crate::theme::load_theme(&[themes], "Dark Modern").unwrap();
-    let (workbench, cx) = cx.add_window_view(|_, cx| {
-        let mut workbench = Workbench::new(theme, app_root.clone(), None, crate::languages::Languages::new(&[]), crate::default_settings(), crate::host_sync::HostSync::new(std::sync::mpsc::channel().0), cx);
-        workbench.extensions_viewlet.user = Some(user.clone_for_profile());
-        workbench.rescan_installed_extensions();
-        workbench
-    });
-    let scoped = |workbench: &Workbench| {
-        let mut scoped: Vec<_> = workbench.extensions_viewlet.installed.iter().filter(|extension| extension.description["isApplicationScoped"] == true).map(|extension| extension.id.to_lowercase()).collect();
-        scoped.sort();
-        scoped
-    };
-    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de"]);
-    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.extensions.action.toggleApplyToAllProfiles", vec![serde_json::json!("port.pack")], window, cx)));
-    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de", "port.member", "port.pack"]);
-    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.extensions.action.toggleApplyToAllProfiles", vec![serde_json::json!("port.pack")], window, cx)));
-    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de"]);
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
 #[test]
 fn merged_store_pages_follow_the_sort_and_install_count_for_an_empty_query() {
     let order = |value: &str| merge_order(&gallery_options(&Query::parse(value)));

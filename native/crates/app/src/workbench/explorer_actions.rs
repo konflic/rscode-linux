@@ -1727,11 +1727,17 @@ fn non_file_resource_context(resource: &Resource, language: Option<&str>, has_pr
     context.insert("isFileSystemResource".into(), json!(has_provider));
 }
 
-/// How clicks act on list rows; the defaults are Cmd for multi-selection and single clicks to open and expand.
+/// How clicks act on list rows; the defaults are Ctrl for multi-selection and single clicks to open and expand.
 pub(super) struct ListClickMode {
-    pub(super) alt_multi_select: bool,
+    alt_multi_select: bool,
     pub(super) open_on_double_click: bool,
     pub(super) expand_on_double_click: bool,
+}
+
+impl ListClickMode {
+    pub(super) fn multi_select(&self, modifiers: gpui::Modifiers) -> bool {
+        if self.alt_multi_select { modifiers.alt } else { modifiers.control }
+    }
 }
 
 /// `workbench.tree.indent` per level: clamped to 0..40 as abstractTree.ts `updateOptions` does, 8 when not a number.

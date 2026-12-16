@@ -1,5 +1,5 @@
 //! platform/userData/common/fileUserDataProvider.ts: the `vscode-userdata` scheme over the disk provider. A user data
-//! resource is the disk path under the `file` scheme; the profiles' settings, keybindings, tasks and extensions files
+//! resource is the disk path under the `file` scheme; the user settings, keybindings and tasks files
 //! are written atomically, and disk changes reach the watchers of user data resources as user data changes.
 
 use std::path::{Path, PathBuf};
@@ -23,17 +23,12 @@ impl FileUserDataProvider {
         FileUserDataProvider { user_home: user_home.to_path_buf(), watched: Vec::new() }
     }
 
-    /// `atomicReadWriteResources` (`updateAtomicReadWritesResources`): every profile's settings, keybindings, tasks
-    /// and extensions files. The default profile keeps the first three in the user home and its extensions.json in
-    /// the extensions folder; every other profile keeps all four in `profiles/<id>` (userDataProfile.ts `profilesHome`).
+    /// Write global settings, keybindings and tasks atomically.
     pub fn enforce_atomic_write_file(&self, resource: &Resource) -> bool {
         let path = disk::fs_path(&to_file_system_resource(resource));
         let (Some(name), Some(location)) = (path.file_name().and_then(|name| name.to_str()), path.parent()) else { return false };
         let key = |path: &Path| path.to_string_lossy().to_lowercase();
-        let in_default_profile = key(location) == key(&self.user_home) && ["settings.json", "keybindings.json", "tasks.json"].contains(&name);
-        let in_profile = location.parent().is_some_and(|profiles| key(profiles) == key(&self.user_home.join("profiles")))
-            && ["settings.json", "keybindings.json", "tasks.json", "extensions.json"].contains(&name);
-        in_default_profile || in_profile
+        key(location) == key(&self.user_home) && ["settings.json", "keybindings.json", "tasks.json"].contains(&name)
     }
 
     pub fn watch(&mut self, resource: &Resource) {

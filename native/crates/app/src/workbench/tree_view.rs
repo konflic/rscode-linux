@@ -28,7 +28,7 @@ mod tests;
 pub(super) struct ContributedView {
     pub id: &'static str,
     pub name: String,
-    /// The `contributes.views` key: `explorer`, `scm`, `debug`, `test` or a `viewsContainers` id.
+    /// The `contributes.views` key: `explorer`, `scm`, `debug` or a `viewsContainers` id.
     pub container: String,
     pub when: Option<Expr>,
     /// `"visibility": "hidden"`: hidden until shown from the container's Views submenu.
@@ -163,6 +163,10 @@ pub(super) fn contributed_views(extensions: &[exthost::scan::ScannedExtension]) 
             }
             if key == "agentSessions" && !proposed("chatSessionsProvider") {
                 report(Severity::Warning, format!("View container '{key}' requires 'enabledApiProposals: [\"chatSessionsProvider\"]'."));
+                continue;
+            }
+            // Unsupported Testing views must not fall back to Explorer.
+            if key == "test" {
                 continue;
             }
             let container = if known_containers.contains(key) {
@@ -596,7 +600,7 @@ impl Workbench {
         }
         let markdown = MarkdownString::from_value(message);
         let enablements = crate::keybindings::command_enablements(&self.extensions);
-        let style = MarkdownStyle { font_size: 13., line_height: 18.2, foreground: self.foreground_or("sideBar.foreground"), link_foreground: self.color("textLink.foreground"), action_handler: None, code_foreground: None, code_background: None, selectable: false, code_font: None };
+        let style = MarkdownStyle { font_size: 13., line_height: 18.2, foreground: self.foreground_or("sideBar.foreground"), link_foreground: self.color("textLink.foreground"), action_handler: None, code_foreground: None, code_background: None, code_font: None };
         let lines = message_lines(markdown.value);
         let count = lines.len();
         let mut rendered = div().w_full().flex().flex_col();

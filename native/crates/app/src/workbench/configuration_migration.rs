@@ -1,6 +1,6 @@
 //! `ConfigurationMigrationWorkbenchContribution` (workbench/common/configuration.ts) with every registered
 //! migration of the kept features: editorSettingsMigration.ts over migrateOptions.ts, diffEditorHelper.ts,
-//! workbench.contribution.ts, accessibility, terminal, debug, extensions, search, testing and the startup editor.
+//! workbench.contribution.ts, accessibility, terminal, debug, extensions, search and the startup editor.
 
 use config::model::{Change, ConfigurationModel, get_configuration_value, merge_changes};
 use config::service::{Settings, Target};
@@ -277,7 +277,7 @@ fn signal_value(sound: Option<Value>, announcement: Option<Value>) -> Value {
 }
 
 /// terminalConfiguration.ts, debugSettingMigration.ts, extensions.contribution.ts, search.contribution.ts,
-/// testing/common/configuration.ts and gettingStarted.contribution.ts.
+/// gettingStarted.contribution.ts.
 fn contribution_migrations() -> Vec<Migration> {
     vec![
         migration("terminal.integrated.enableBell", |enable_bell, read| {
@@ -305,7 +305,6 @@ fn contribution_migrations() -> Vec<Migration> {
             vec![pair("extensions.autoUpdate", Some(json!(if off { "off" } else { "on" })))]
         }),
         rename("search.experimental.quickAccess.preserveInput", "search.quickAccess.preserveInput"),
-        migration("testing.openTesting", |value, _| vec![pair("testing.automaticallyOpenTestResults", Some(value.clone()))]),
         migration("workbench.startupEditor", |value, _| {
             if *value == json!("agentSessionsWelcomePage") { vec![pair("workbench.startupEditor", Some(json!("welcomePage")))] } else { vec![] }
         }),

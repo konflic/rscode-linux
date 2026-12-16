@@ -52,7 +52,7 @@ impl Workbench {
     }
 
     /// workspace.contribution.ts `ManageWorkspaceTrustAction`; the input is `RequiresModal`, so it opens in the modal
-    /// group as the Settings and Profiles editors do.
+    /// group as the Settings editor does.
     fn open_workspace_trust_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_preferences_editor(super::modal_editor_group::WORKSPACE_TRUST_EDITOR_PATH, window, cx);
         self.trust_editor.open = true;
@@ -146,7 +146,7 @@ impl Workbench {
                 window.focus(&focus, cx);
                 cx.notify();
             }
-            "enter" if modifiers.platform && !modifiers.shift && !modifiers.alt && !modifiers.control => {
+            "enter" if modifiers == gpui::Modifiers::control() => {
                 cx.stop_propagation();
                 let trusted = self.workspace_trust.is_trusted();
                 self.set_workspace_trust(!trusted, window, cx);
@@ -286,7 +286,7 @@ impl Workbench {
         list
     }
 
-    /// `createButtonRow` with a `ButtonWithDescription`: the label over the Cmd+Enter keybinding.
+    /// `createButtonRow` with a `ButtonWithDescription`: the label over the Ctrl+Enter keybinding.
     fn trust_button(&self, id: &'static str, label: &'static str, trust: bool, _window: &Window, cx: &mut Context<Self>) -> Div {
         // Measured against the reference with ui-pair (m12/trust-editor.json): a 77x25 label box over the italic keybinding.
         let button = div()
@@ -313,7 +313,7 @@ impl Workbench {
                     .on_click(cx.listener(move |workbench, _: &ClickEvent, window, cx| workbench.set_workspace_trust(trust, window, cx)))
                     .child(label),
             )
-            .child(div().px(px(20.)).py(px(4.)).text_size(px(11.)).italic().child("\u{2318}Enter"));
+            .child(div().px(px(20.)).py(px(4.)).text_size(px(11.)).italic().child("Ctrl+Enter"));
         div().mt_auto().pt(px(5.)).pb(px(10.)).flex().items_center().justify_center().child(button)
     }
 

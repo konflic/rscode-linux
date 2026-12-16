@@ -27,7 +27,7 @@ fn a_tab_row_is_inset_and_its_label_is_one_line_of_text(cx: &mut gpui::TestAppCo
 /// The quiet-fail ui-pair: a 710px panel fits 97 columns in the reference, Menlo 12 at 2x taking 14 device pixels.
 #[test]
 fn columns_divide_by_the_rendered_cell_not_the_advance() {
-    let metrics = super::grid::CellMetrics { family: "Menlo".into(), font_size: 12., bold_weight: FontWeight::BOLD, normal_weight: FontWeight::NORMAL, line_height: 1., letter_spacing: 0., cell_width: 7., dom_cell_width: 7.2, cell_height: 16., descent: 3.3, scale: 2. };
+    let metrics = super::grid::CellMetrics { family: "Menlo".into(), font_size: 12., bold_weight: FontWeight::BOLD, normal_weight: FontWeight::NORMAL, line_height: 1., letter_spacing: 0., cell_width: 7., cell_height: 16., descent: 3.3, scale: 2. };
     assert_eq!(metrics.grid_size(710. - super::grid::GUTTER - super::grid::SCROLLBAR_WIDTH_MODERN, 196.), (97, 12));
 }
 
@@ -69,6 +69,57 @@ fn workbench_with_terminals(terminals: usize, cx: &mut gpui::TestAppContext) -> 
     });
     cx.run_until_parked();
     (workbench, cx)
+}
+
+#[gpui::test]
+fn zoom_keys_follow_focus_and_preserve_configured_font_sizes(cx: &mut gpui::TestAppContext) {
+    let (workbench, cx) = workbench_with_terminals(1, cx);
+    workbench.update_in(cx, |workbench, window, cx| {
+        workbench.set_default_keybindings(crate::keybindings::default_keybindings(&[]));
+        workbench.set_user_keybindings(Vec::new());
+        window.focus(&workbench.terminal_view.focus, cx);
+    });
+    cx.run_until_parked();
+    let levels = |cx: &mut gpui::VisualTestContext| workbench.read_with(cx, |workbench, _| {
+        (workbench.terminal_view.metrics.as_ref().unwrap().font_size, workbench.editor_zoom.level())
+    });
+    let base = levels(cx).0;
+    for key in ["ctrl-+", "ctrl-shift-=", "ctrl-=", "ctrl-add"] {
+        cx.simulate_keystrokes(key);
+        assert_eq!(levels(cx), (base * 1.1, 0.), "{key}");
+        cx.simulate_keystrokes("ctrl--");
+        assert_eq!(levels(cx), (base, 0.));
+    }
+    cx.simulate_keystrokes("ctrl-add ctrl-add ctrl-numpad0");
+    assert_eq!(levels(cx), (base, 0.));
+    workbench.update_in(cx, |workbench, window, cx| window.focus(&workbench.editor_focus, cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-+");
+    assert_eq!(levels(cx), (base, 1.));
+    cx.simulate_keystrokes("ctrl--");
+    assert_eq!(levels(cx), (base, 0.));
+}
+
+#[gpui::test]
+fn ctrl_click_opens_a_terminal_url(cx: &mut gpui::TestAppContext) {
+    use gpui::{Modifiers, point};
+    let (workbench, cx) = workbench_with_terminals(1, cx);
+    let id = workbench.update_in(cx, |workbench, window, cx| {
+        let id = workbench.terminal_view.group_instances()[0][0];
+        workbench.terminal_data(id, b"\x1b[Hhttps://example.com/terminal", window, cx);
+        id
+    });
+    cx.run_until_parked();
+    let position = workbench.read_with(cx, |workbench, _| {
+        let view = &workbench.terminal_view;
+        let metrics = view.metrics.clone().unwrap();
+        let origin = super::grid::grid_origin(view.pane_bounds[&id], view.instance(id).unwrap());
+        origin + point(px(5.5 * metrics.cell_width), px(0.5 * metrics.cell_height))
+    });
+    cx.simulate_mouse_move(position, None, Modifiers::control());
+    assert!(workbench.read_with(cx, |workbench, _| workbench.terminal_link_underline(id).is_some()));
+    cx.simulate_click(position, Modifiers::control());
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/terminal"));
 }
 
 /// Presses at `from`, drags to the middle of the editor area above the panel and releases there. gpui starts a drag

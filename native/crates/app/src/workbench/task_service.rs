@@ -417,7 +417,7 @@ impl Workbench {
         }
     }
 
-    /// tasks.json of each folder through the configuration service (`.vscode/` and `.rscode/`), then
+    /// tasks.json of each folder through the configuration service (`.vscode/`), then
     /// `_computeUserTasks`: the profile's tasks.json in the first folder, or the user home in an empty window.
     pub(super) fn configured_tasks(&mut self) -> Vec<Task> {
         let folders: Vec<PathBuf> = self.workspace().map(|workspace| workspace.folders.iter().filter_map(|folder| folder.local_path()).map(Path::to_path_buf).collect()).unwrap_or_default();

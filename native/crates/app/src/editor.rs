@@ -1008,12 +1008,10 @@ impl GroupState {
 pub const PANEL_GROUP: u32 = u32::MAX;
 /// The modal editor part's one group (modalEditorPart.ts), outside the grid like the panel's.
 pub const MODAL_GROUP: u32 = u32::MAX - 1;
-/// The Test Results view's code editors (testResultsOutput.ts content providers), in the panel like the Output view's.
-pub const TEST_RESULTS_GROUP: u32 = u32::MAX - 2;
 
 /// Whether `id` is a group of a panel view's code editors.
 pub fn is_panel_group(id: u32) -> bool {
-    id == PANEL_GROUP || id == TEST_RESULTS_GROUP
+    id == PANEL_GROUP
 }
 
 /// A peek widget's embedded code editor: referencesWidget.ts `_preview`, callHierarchyPeek.ts and typeHierarchyPeek.ts
@@ -1030,8 +1028,6 @@ pub enum PeekOwner {
     References,
     Hierarchy,
     QuickDiff,
-    /// callStackWidget.ts `FrameCodeRenderer`: the Test Results call stack's frame at this index.
-    CallStackFrame(usize),
 }
 
 /// `IRecentlyClosedEditor`: a closed file editor by its resource, group and tab index, and a side by side editor's

@@ -1,6 +1,6 @@
 //! copyPasteController.ts, postEditWidget.ts, edit.ts and the paste half of defaultProviders.ts: extension
 //! `DocumentPasteEditProvider`s prepare data on copy and turn a paste into edits; the first edit applies and, with
-//! more than one, the post-paste widget switches to another (Cmd+. or its button). Paste As picks one.
+//! more than one, the post-paste widget switches to another (Ctrl+. or its button). Paste As picks one.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -506,6 +506,8 @@ impl Workbench {
         let segment = editor.segment(view_line);
         let left = editor.segment_pixel_left(segment, widget.position.column, char_width) - editor.scroll.left + content_left;
         let top = editor.line_top(view_line, viewport) - editor.scroll.top + viewport.line_height;
+        let (label, command) = if widget.drop { ("Show Drop Options...", "editor.changeDropType") } else { ("Show Paste Options...", "editor.changePasteType") };
+        let tooltip = self.keybindings.resolver.append_keybinding(label, command, &self.context_keys);
         let button = self
             .icon("insert", 22., 16., self.color("button.foreground"))
             .id("post-edit-widget")
@@ -516,7 +518,7 @@ impl Workbench {
             .bg(self.color("button.background"))
             .cursor_pointer()
             .hover(|button| button.bg(self.color("button.hoverBackground")))
-            .child(self.hover_target("post-edit-widget-hover", super::hover::HoverContent::Text(if widget.drop { "Show drop options... (\u{2318}.)" } else { "Show paste options... (\u{2318}.)" }.into()), super::hover::HoverOptions::mouse()))
+            .child(self.hover_target("post-edit-widget-hover", super::hover::HoverContent::Text(tooltip), super::hover::HoverOptions::mouse()))
             .on_mouse_down(MouseButton::Left, cx.listener(|workbench, _, _, cx| {
                 cx.stop_propagation();
                 workbench.show_paste_selector(cx);

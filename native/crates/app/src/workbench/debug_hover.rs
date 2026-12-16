@@ -194,7 +194,7 @@ impl Workbench {
         if matches!(target, MouseTarget::Widget) || in_triangle {
             let sticky = self.editors.active().is_none_or(|editor| self.hover_settings(editor).sticky);
             let complex = self.debug_hover.shown.as_ref().is_some_and(|shown| shown.value.has_children());
-            if sticky || complex || modifiers.platform {
+            if sticky || complex || modifiers.control {
                 return;
             }
         }
@@ -560,7 +560,7 @@ impl Workbench {
             .flex_col()
             .child(caption(div()).border_b_1().border_color(rule).text_color(self.value_color(&shown.value)).child(shown.value.value.clone()))
             .child(tree)
-            .child(caption(div()).border_t_1().border_color(rule).opacity(0.5).child("Hold Option key to switch to editor language hover"))
+            .child(caption(div()).border_t_1().border_color(rule).opacity(0.5).child("Hold Alt to switch to the editor language hover"))
             .into_any_element()
     }
 

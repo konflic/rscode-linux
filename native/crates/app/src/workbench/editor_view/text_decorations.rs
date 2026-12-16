@@ -32,7 +32,6 @@ impl Workbench {
                 let find_border = if self.theme.kind.is_high_contrast() { "1px dotted" } else { "1px solid" };
                 json!({ "backgroundColor": { "id": "editor.findMatchHighlightBackground" }, "border": find_border, "borderColor": { "id": "editor.findMatchHighlightBorder" }, "color": { "id": "editor.findMatchHighlightForeground" }, "overviewRulerColor": { "id": "editorOverviewRuler.findMatchForeground" }, "overviewRulerLane": 2 })
             }
-            key if key.starts_with(super::super::testing_message_colorizer::PREFIX) => super::super::testing_message_colorizer::decoration_options(key),
             key => return self.editors.decoration_types.get(key).map(|decoration_type| Cow::Borrowed(decoration_type.style(dark))),
         };
         Some(Cow::Owned(DecorationStyle::from_options(&options, dark)))

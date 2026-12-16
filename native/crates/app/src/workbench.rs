@@ -11,7 +11,6 @@ mod part_navigation;
 mod activity_bar_menu;
 mod breakpoint_widget;
 mod inline_breakpoints;
-mod coverage_decorations;
 mod bulk_text_edits;
 mod configuration;
 mod configuration_migration;
@@ -44,17 +43,6 @@ pub(crate) mod debug_service;
 pub(crate) mod debug_task_runner;
 mod debug_view;
 mod disassembly_view;
-mod testing_continuous;
-mod testing_filter;
-mod testing_gutter;
-mod testing_message_colorizer;
-mod testing_peek;
-mod testing_coverage_view;
-mod testing_results;
-mod testing_item_menu;
-mod testing_profiles;
-pub(crate) mod testing_service;
-mod testing_view;
 mod define_keybinding;
 mod exception_widget;
 mod floating_menu;
@@ -78,12 +66,9 @@ mod explorer_actions;
 pub(crate) mod extension_bisect;
 pub(crate) mod extension_management;
 pub(crate) mod extension_host_restart;
-mod user_data_profile;
-mod profiles_editor_view;
 mod icon_label;
 mod icon_select_box;
 mod settings_import;
-pub use profiles_editor_view::NEW_WINDOW_PROFILE_SETTING;
 mod explorer_find;
 mod explorer_keyboard;
 mod extension_editor;
@@ -390,8 +375,8 @@ pub struct Workbench {
     /// extensionsProposedApi.ts of this window, for the extensions a host restart scans again.
     pub proposed_api: exthost::proposed_api::ProposedApi,
     proxy_auth: proxy_auth::ProxyAuth,
-    /// The command line profile this window was opened with, kept by a reload as the window's configuration is.
-    pub cli_profile: crate::CliProfile,
+    /// Command line state retained on reload.
+    pub cli_session: crate::CliSession,
     /// workbench.ts `setUnexpectedErrorHandler(createUnexpectedErrorHandler(logService))`.
     pub unexpected_errors: crate::output::logger::UnexpectedErrorHandler,
     pub keybindings: keyboard::Keybindings,
@@ -593,13 +578,12 @@ pub struct Workbench {
     menubar_focus: menubar::MenubarFocus,
     /// `BoundModelReferenceCollection`'s timeout: the next host reference to expire, and the task that releases it.
     host_model_release: Option<(std::time::Instant, Task<()>)>,
-    /// StorageScope.PROFILE of the current profile, shared with the extension host's MainThreadStorage.
+    /// StorageScope.PROFILE of the global user, shared with the extension host's MainThreadStorage.
     pub(crate) profile_storage: Arc<Mutex<Storage>>,
-    /// StorageScope.APPLICATION: the default profile's storage, the same as `profile_storage` in that profile.
+    /// StorageScope.APPLICATION: shares the global user store.
     application_storage: Arc<Mutex<Storage>>,
     /// StorageScope.WORKSPACE of the opened folder, shared with the extension host's MainThreadStorage.
     pub(crate) workspace_storage: Arc<Mutex<Storage>>,
-    pub(crate) user_data_profiles: user_data_profile::UserDataProfiles,
     icon_select: icon_select_box::IconSelect,
     /// The terminal Appearance item or panel the context menu shows.
     appearance: Option<appearance_customization::Appearance>,
@@ -651,9 +635,6 @@ pub struct Workbench {
     problems_focus: FocusHandle,
     refactor_preview: refactor_preview::RefactorPreview,
     breakpoint_widget: Option<breakpoint_widget::BreakpointWidget>,
-    pub testing: testing_service::TestingService,
-    testing_view: testing_view::TestingView,
-    testing_peek: Option<testing_peek::TestingPeek>,
     multi_diff_layout_logs: Vec<editor_view::multi_diff_editor_view::MultiDiffLayoutLog>,
     multi_diff_sash: editor_view::multi_diff_editor_view::MultiDiffSash,
 }
@@ -670,7 +651,6 @@ impl Render for Workbench {
         self.follow_hierarchy_peek_editor(window, cx);
         self.sync_stack_frame_columns();
         self.sync_inline_breakpoints(cx);
-        self.sync_inline_coverage(cx);
         // The floating widgets sit on the rows of each file's diff, recomputed after an edit.
         self.update_multi_diff_editor();
         self.append_multi_diff_layout_logs();
@@ -741,7 +721,6 @@ impl Render for Workbench {
             .child(self.middle_section(viewport, window, cx))
             .children(status_bar);
         let modal_editor = self.modal_group_widget(window, cx);
-        let profile_icon_picker = self.profile_icon_picker(window, cx);
         // The overlays show in the active window of the workbench, this one unless an editor window is.
         let overlays_here = self.auxiliary_windows.active().is_none();
         let quick_input = if overlays_here { self.quick_input_widget(window, cx) } else { None };
@@ -774,7 +753,6 @@ impl Render for Workbench {
                     .on_mouse_up(gpui::MouseButton::Left, cx.listener(|workbench, _, _, _| workbench.end_debug_toolbar_drag()))
             })
             .children(modal_editor)
-            .children(profile_icon_picker)
             // The quick input lives in the workbench container, inside the window border as the grid.
             .children(quick_input.map(|widget| div().absolute().left(px(inset)).top(px(inset)).child(widget)))
             .children(notifications)
@@ -846,7 +824,7 @@ impl Workbench {
             host_launch: None,
             proposed_api: exthost::proposed_api::ProposedApi::unbuilt(),
             proxy_auth: proxy_auth::ProxyAuth::default(),
-            cli_profile: Default::default(),
+            cli_session: Default::default(),
             unexpected_errors: Default::default(),
             keybindings: keyboard::Keybindings::default(),
             keybindings_editor: keybindings_editor_view::KeybindingsEditor::new(cx),
@@ -1003,7 +981,6 @@ impl Workbench {
             profile_storage: Arc::new(Mutex::new(Storage::in_memory())),
             application_storage: Arc::new(Mutex::new(Storage::in_memory())),
             workspace_storage: Arc::new(Mutex::new(Storage::in_memory())),
-            user_data_profiles: Default::default(),
             icon_select: Default::default(),
             appearance: None,
             part_grid: part_grid::PartGrid::default(),
@@ -1044,9 +1021,6 @@ impl Workbench {
             problems_focus: cx.focus_handle().tab_stop(true),
             refactor_preview: Default::default(),
             breakpoint_widget: None,
-            testing: Default::default(),
-            testing_view: testing_view::TestingView::new(cx),
-            testing_peek: None,
             multi_diff_layout_logs: Vec::new(),
             multi_diff_sash: Default::default(),
         };
@@ -1165,7 +1139,6 @@ impl Workbench {
         workbench.register_problems_panel_view();
         workbench.register_output_panel_view();
         workbench.register_debug_console_panel_view();
-        workbench.register_test_results_panel_view();
         workbench.register_terminal_panel_view();
         // mainThreadComments.ts registers the Comments container at order 10, after the others.
         workbench.register_comments_panel_view();
@@ -1178,8 +1151,7 @@ impl Workbench {
         workbench.register_trusted_publisher_commands();
         workbench.register_manage_stores_commands();
         workbench.register_extension_host_commands();
-        workbench.register_user_data_profile_commands();
-        workbench.register_profiles_editor_commands();
+        workbench.register_icon_select_box_commands();
         workbench.register_settings_import_commands();
         workbench.register_workspace_trust_commands();
         workbench.register_workspace_trust_editor_commands();
@@ -1208,8 +1180,6 @@ impl Workbench {
         workbench.register_debug_console_commands();
         workbench.register_repl_suggest_commands();
         workbench.register_breakpoint_widget_commands();
-        workbench.register_testing_commands();
-        workbench.register_testing_peek_commands();
         workbench.register_menubar_commands();
         // Keybindings resolve before the focused element sees the key, and with nothing focused too.
         let entity = cx.entity().downgrade();
@@ -1256,7 +1226,7 @@ impl Workbench {
         workbench
     }
 
-    /// Switches to the profile's and the application's storage and reads the command history, the quick input
+    /// Restores global state and reads the command history, the quick input
     /// position and the notification filters from them.
     pub fn restore_profile_state(&mut self, profile: Arc<Mutex<Storage>>, application: Arc<Mutex<Storage>>) {
         self.profile_storage = profile;
@@ -1510,9 +1480,9 @@ impl Workbench {
             })
             .child(self.hover_target("command-center", HoverContent::Text(self.command_center_tooltip()), HoverOptions::instant()))
             .on_mouse_down(MouseButton::Right, cx.listener(show_command_center_context_menu))
-            // A Cmd+click belongs to the title's menu, which upstream takes in the capture phase.
+            // A Ctrl+click belongs to the title's menu, which upstream takes in the capture phase.
             .on_click(cx.listener(|workbench, event: &ClickEvent, window, cx| {
-                if !event.modifiers().platform {
+                if !event.modifiers().control {
                     workbench.execute_command("workbench.action.quickOpenWithModes", Vec::new(), window, cx);
                 }
             }));
@@ -1540,7 +1510,7 @@ impl Workbench {
             false if native_title => title,
             false => title.text_size(px(12.)).text_color(foreground).debug_selector(|| "window-title".into()).child(self.window_title()),
         });
-        // On macOS a right-click or a Cmd+click on the title shows the title's own menu (titlebarPart.ts).
+        // A right-click or a Ctrl+click on the title shows the title's own menu (titlebarPart.ts).
         let title = title
             // Windows hit-tests the drag area before any listener runs: the command center blocks it.
             .when(OS == Os::Windows && command_center_visible, |title| title.occlude())
@@ -1550,10 +1520,10 @@ impl Workbench {
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(move |workbench, event: &MouseDownEvent, window, cx| {
                 // The command center is `-webkit-app-region: no-drag`; the plain window title drags.
-                if command_center_visible || event.modifiers.platform {
+                if command_center_visible || event.modifiers.control {
                     cx.stop_propagation();
                 }
-                if event.modifiers.platform {
+                if event.modifiers.control {
                     workbench.show_title_bar_context_menu(MenuId::TitleBarTitleContext, event.position, window, cx);
                 }
             }));
@@ -1713,9 +1683,11 @@ impl Workbench {
         self.theme.opaque_on_workbench(shell).or_else(|| self.theme.opaque_on_workbench("modernUI.shellBackground")).unwrap_or_else(|| self.color("titleBar.activeBackground"))
     }
 
-    /// windowTitle.ts `getFullWindowTitle` with the macOS `window.title` default
-    /// `${activeEditorShort}${separator}${rootName}${separator}${folderLocation}${separator}${profileName}`, the last two
-    /// empty here, or `nameLong` when it is empty, with the title decorations.
+    fn manage_activity_title(&self) -> String {
+        self.update_badge().map_or_else(|| "Manage".into(), |(_, description)| format!("Manage - {description}"))
+    }
+
+    /// The active editor and workspace name, or the product name for an empty window.
     pub(crate) fn window_title(&self) -> String {
         let root_name = self.workspace().map(Workspace::label).unwrap_or_default();
         let active_editor = self.editors.active().map(|editor| self.editor_name(editor)).unwrap_or_default();
@@ -1776,7 +1748,6 @@ impl Workbench {
                 .when(view.is_some(), |icon| icon.on_click(cx.listener(move |workbench, event: &ClickEvent, window, cx| workbench.activity_item_clicked(active, command, event, window, cx))));
             (command, item)
         }).collect();
-        items.extend(self.testing_activity_item(hover, window, cx).map(|item| ("workbench.view.testing", item)));
         items.extend(self.contributed_activity_items(hover, window, cx));
         items.extend(self.generated_activity_items(hover, window, cx));
         let order = self.activity_bar_containers();
@@ -1815,12 +1786,12 @@ impl Workbench {
             .map(|bar| self.with_bar_end_drop("activity", bar, layout::Part::SideBar, cx))
             .on_mouse_down(MouseButton::Right, cx.listener(|workbench, event: &MouseDownEvent, window, cx| workbench.show_activity_bar_context_menu(event.position, window, cx)))
             .child(self.action_bar("global-activity", true, div().child(self.action_bar_item("global-activity", "manage",
-                self.icon(self.manage_activity_icon(), 36., 24., self.activity_item_foreground("global-activity", "manage", window, cx))
+                self.icon("settings-gear", 36., 24., self.activity_item_foreground("global-activity", "manage", window, cx))
                     .id("manage")
                     .role(gpui::Role::Button)
                     .aria_label(self.manage_activity_title())
                     .cursor_pointer()
-                    .children(self.manage_activity_badge())
+                    .children(self.update_badge().and_then(|(badge, _)| activity::visible_badge(&[badge])).map(|content| self.activity_badge(content, false)))
                     .child(output_view::bounds_tracker(self.manage_bounds.clone()))
                     .child(self.hover_target("manage", HoverContent::Text(self.manage_activity_title()), hover))
                     // globalCompositeBar.ts: a left mouse down, or the button's press, opens MenuId.GlobalActivity beside it.
@@ -1844,17 +1815,6 @@ impl Workbench {
         let context = self.key_context(window);
         let actions = crate::menus::menu_actions(&self.menus, MenuId::GlobalActivity, &context);
         self.show_context_menu_beside(actions, &context, self.manage_bounds.get(), window, cx);
-    }
-
-    /// The Testing container shows while it has a view (`hideIfEmpty`).
-    fn testing_activity_item(&self, hover: HoverOptions, window: &Window, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
-        if !self.testing_container_shown() || self.container_location(view_locations::TESTING_CONTAINER) != layout::Part::SideBar || self.unpinned_containers(layout::Part::SideBar).iter().any(|id| id == "workbench.view.testing") {
-            return None;
-        }
-        let active = self.side_bar_view == SideBarView::Testing && self.side_bar_visible();
-        let icon = if active { self.active_view_icon("beaker") } else { self.inactive_view_icon("beaker", self.activity_item_foreground("activity", "workbench.view.testing", window, cx)) };
-        let command = "workbench.view.testing";
-        Some(self.activity_composite_item(self.action_bar_item("activity", command, icon.id(command), cx), "activity", command, "Testing", self.codicon_svg("beaker"), active, cx).debug_selector(move || command.to_owned()).cursor_pointer().child(self.composite_hover("Testing", command, hover)).on_click(cx.listener(move |workbench, event: &ClickEvent, window, cx| workbench.activity_item_clicked(active, command, event, window, cx))))
     }
 
     /// The checked view: a 32px rounded indicator behind the icon (activityaction.css); High Contrast
@@ -1916,10 +1876,6 @@ impl Workbench {
         }
         if self.side_bar_view == SideBarView::Debug {
             return self.debug_side_bar(window, cx);
-        }
-        if self.side_bar_view == SideBarView::Testing {
-            let testing = vec![self.testing_view_pane(window, cx), self.test_coverage_view_pane(cx)];
-            return self.view_pane_container(view_panes::PaneContainer::Contributed(view_locations::TESTING_CONTAINER), "Testing", testing, window, cx).child(div().h(px(5.)).flex_none());
         }
         self.explorer_view_container(window, cx)
             // The pane view is laid out 5px shorter than the side bar content.
@@ -2051,11 +2007,6 @@ impl Workbench {
             let decoration = self.file_decoration(&path, is_dir);
             let decoration_color = self.decoration_color(decoration.as_ref(), self.setting("explorer.decorations.colors") != Value::Bool(false));
             let badge = self.decoration_badge(decoration.as_ref(), foreground).filter(|_| self.setting("explorer.decorations.badges") != Value::Bool(false));
-            // The decoration color is the label's, not the bars' beside it.
-            let bars_color = selection_foreground.filter(|_| is_selected).unwrap_or(foreground);
-            let coverage_bars = self.explorer_coverage_bars(&path).map(|bars| bars.text_color(bars_color));
-            // testing.css `.explorer-item-with-test-coverage .monaco-icon-label::after`: 12px between the badge and the bars.
-            let badge = badge.map(|badge| if coverage_bars.is_some() { badge.mr(px(12.)) } else { badge });
             let has_nests = row.has_nests;
             let (twistie_path, row_expanded) = (path.clone(), row.expanded);
             let twistie_element = |chevron| {
@@ -2107,7 +2058,6 @@ impl Workbench {
                     }
                 })
                 .children(badge)
-                .children(coverage_bars)
                 .when_some(decoration_color, |row, color| row.text_color(color))
                 // explorerviewlet.css: .explorer-item.cut is at half opacity. Its 0.3 for the other rows while a name is
                 // edited needs `.explorer-folders-view` twice in the ancestry, which the reference DOM never has.
@@ -2168,7 +2118,7 @@ impl Workbench {
                     .on_click(cx.listener(move |workbench, event: &ClickEvent, window, cx| {
                         let modifiers = event.modifiers();
                         let mode = workbench.list_click_mode();
-                        let multi_select = if mode.alt_multi_select { modifiers.alt } else { modifiers.platform };
+                        let multi_select = mode.multi_select(modifiers);
                         let double_click = event.click_count() == 2;
                         window.focus(&workbench.explorer.focus.clone(), cx);
                         let tree = workbench.folder.as_mut().expect("rows exist only with a folder");
@@ -2456,8 +2406,7 @@ fn is_tahoe_or_newer() -> bool {
     false
 }
 
-/// gpui draws svgs from paths: the letterpress (port/AppIcon.icon's cursor in one fill, its eyes cut out, cropped to the logo) is
-/// written once to the temporary folder.
+/// GPUI draws SVGs from paths. Write the monochrome ribbon once per process.
 fn letterpress_path() -> String {
     static PATH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let path = std::env::temp_dir().join(format!("rscode-letterpress-{}.svg", std::process::id()));

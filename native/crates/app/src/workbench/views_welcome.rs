@@ -63,7 +63,6 @@ fn view_id(view: &str) -> &str {
         "explorer" => EXPLORER_EMPTY_VIEW,
         "debug" => "workbench.debug.welcome",
         "scm" => SCM_VIEW,
-        "testing" => "workbench.view.testing",
         view => view,
     }
 }

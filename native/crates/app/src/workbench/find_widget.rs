@@ -455,10 +455,6 @@ impl Workbench {
             self.show_comments_filter_history_value(previous, window, cx);
             return Outcome::done();
         }
-        if id == InputId::TestingFilter {
-            self.show_testing_filter_history_value(previous, window, cx);
-            return Outcome::done();
-        }
         if id == InputId::DebugConsoleFilter {
             self.show_debug_console_filter_history_value(previous, window, cx);
             return Outcome::done();
@@ -585,13 +581,13 @@ impl Workbench {
             }
     }
 
-    /// `_onFindInputKeyDown` and `_onReplaceInputKeyDown`: Tab moves between the inputs, Cmd+Down to the editor.
+    /// `_onFindInputKeyDown` and `_onReplaceInputKeyDown`: Tab moves between the inputs, Ctrl+Down to the editor.
     pub(super) fn find_input_key(&mut self, id: InputId, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let modifiers = keystroke.modifiers;
         match keystroke.key.as_str() {
-            "down" if modifiers.platform && !modifiers.shift && !modifiers.alt => window.focus(&self.editor_focus, cx),
-            "tab" if id == InputId::Find && !modifiers.shift && self.replace_visible() => self.focus_find_input(InputId::Replace, window, cx),
-            "tab" if id == InputId::Replace && modifiers.shift => self.focus_find_input(InputId::Find, window, cx),
+            "down" if modifiers == gpui::Modifiers::control() => window.focus(&self.editor_focus, cx),
+            "tab" if !modifiers.control && id == InputId::Find && !modifiers.shift && self.replace_visible() => self.focus_find_input(InputId::Replace, window, cx),
+            "tab" if !modifiers.control && id == InputId::Replace && modifiers.shift => self.focus_find_input(InputId::Find, window, cx),
             _ => return false,
         }
         true

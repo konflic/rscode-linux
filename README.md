@@ -1,9 +1,15 @@
+<img src="port/AppIcon.png" alt="RSCode" width="96" height="96">
+
 # RSCode (pure linux edition)
 
 An English-only Linux editor based on [RSCode](https://github.com/rokartur/rscode) and VS Code 1.150.0. The native workbench uses Rust and GPUI. Programming languages, Unicode text, keyboard layouts and language servers are still supported.
 
 ## What’s new in 1.150.0.1+privacy4
 
+- RSCode uses one set of global preferences and supports per-project overrides in `.vscode/`. Named and temporary user profiles have been removed.
+- Run tests in the terminal or with **Tasks: Run Test Task**. The Testing sidebar, Test Results panel and editor coverage controls have been removed.
+- Ctrl+Click opens links in the terminal and editor. Ctrl++ or Ctrl+= zooms in, Ctrl+- zooms out, and Ctrl+Numpad0 resets the zoom. Editors and terminals keep separate zoom levels.
+- Click a font family or size field in Settings to edit it. Menus and the Command Palette now have solid backgrounds by default.
 - RSCode opens, saves and reloads text files in the background. Closing a tab waits for the save to finish and keeps newer edits open.
 - File search preserves distinct Unicode filenames and filenames containing line breaks. It also reuses compiled glob patterns.
 - The encoding picker reads at most 64 KiB. RSCode calculates indentation guides for consecutive blank lines in a single pass.
@@ -21,6 +27,19 @@ sha256sum -c rscode_1.150.0.1+privacy4_amd64.deb.sha256 &&
 ```
 
 Open RSCode from the applications menu or run `rscode .` in a project directory.
+
+## Settings and extensions
+
+| Scope | Default location |
+|---|---|
+| Global settings and keyboard shortcuts | `~/.vscode/User/settings.json` and `~/.vscode/User/keybindings.json` |
+| Project settings, tasks, debugging and extension recommendations | `<project>/.vscode/` |
+| Multi-root workspace settings | The `settings` section of the `.code-workspace` file |
+| RSCode extensions | `~/.rscode/extensions/` |
+
+On first launch, RSCode copies missing preferences and snippets from `~/.rscode/User/`. Existing destination files take precedence. The originals and any named profiles remain on disk. If you kept project configuration in `.rscode/` or `.vsrustium/`, merge the entries you want into the project's `.vscode/` directory.
+
+The Extensions view uses [Open VSX](https://open-vsx.org/). RSCode keeps its installed extensions separate from VS Code's. Use **Import Settings** to choose what to bring over from another editor, or install a compatible package with `rscode --install-extension ./extension.vsix`.
 
 ## What changed
 

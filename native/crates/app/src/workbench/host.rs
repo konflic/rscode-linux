@@ -22,7 +22,7 @@ use crate::main_thread_quick_open::Owner;
 use crate::quick_input::{Button, Entry, Event, Item, Kind, QuickInput};
 #[cfg(not(test))]
 use crate::open_window_or_log;
-use crate::{CliProfile, WindowRequest};
+use crate::{CliSession, WindowRequest};
 
 /// Counts `Workbench::relaunch` calls between closing the old window and opening its replacement, so GPUI's
 /// `QuitMode::Default` (`LastWindowClosed` on Linux and Windows) does not quit the app mid-relaunch.
@@ -109,22 +109,13 @@ impl Workbench {
         self.relaunch_with(reason, workspace, files, &OpenConfig::default(), window, cx)
     }
 
-    /// `relaunch` with `config`'s forced profile (`forceProfile`, `forceTempProfile`) and `noRecentEntry`.
+    /// Relaunch with the requested recent entry policy.
     pub(super) fn relaunch_with(&mut self, reason: ShutdownReason, workspace: Option<config::workspace::Workspace>, files: FilesToOpen, config: &OpenConfig, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
-        let (forced_profile, no_recent_entry) = (config.profile.clone(), config.no_recent_entry);
+        let no_recent_entry = config.no_recent_entry;
         self.shutdown(reason, window, cx, move |workbench, window, cx| {
             let ended = workbench.lifecycle.session_ended.take();
             let backup_folder = workbench.lifecycle.backups.home.clone().filter(|_| reason == ShutdownReason::Reload && workspace.is_none());
-            // A reload keeps the window's command line profile, or its transient one; another folder in this window
-            // resolves its own.
-            let transient = workbench.user_data_profiles.state.as_ref().map(|state| &state.current).filter(|current| current.is_transient);
-            let profile = match (reason == ShutdownReason::Reload, transient) {
-                _ if forced_profile.is_forced() => forced_profile,
-                (true, Some(current)) => CliProfile { name: Some(current.name.clone()), temp: false, ..workbench.cli_profile.clone() },
-                (true, None) => workbench.cli_profile.clone(),
-                (false, _) => Default::default(),
-            };
-            workbench.user_data_profiles.reloading = reason == ShutdownReason::Reload;
+            let cli_session = if reason == ShutdownReason::Reload { workbench.cli_session.clone() } else { Default::default() };
             // windowImpl.ts `reload`: an extension development window stays one, with its debug flags.
             let (development, host_debug) = match reason == ShutdownReason::Reload {
                 true => (workbench.development.clone(), workbench.extension_host_debug.clone()),
@@ -132,7 +123,7 @@ impl Workbench {
             };
             // windowImpl.ts `reload` resolves `config.workspace` after the vetoes: a workspace file saved by one counts.
             let workspace = workspace.as_ref().map(|workspace| workspace.file.clone().map_or_else(|| workspace.clone(), config::workspace::Workspace::from_file));
-            let request = WindowRequest { workspace, backup_folder, ui: Some(crate::windows_state::ui_state(window, cx)), profile, files, development, host_debug, no_recent_entry, ..WindowRequest::default() };
+            let request = WindowRequest { workspace, backup_folder, ui: Some(crate::windows_state::ui_state(window, cx)), cli_session, files, development, host_debug, no_recent_entry, ..WindowRequest::default() };
             workbench.lifecycle.window_closed = true;
             workbench.delete_wait_markers();
             workbench.remove_auxiliary_windows(cx);
@@ -263,26 +254,26 @@ pub(crate) fn start_open_window(args: Vec<String>, cwd: PathBuf, from_dock: bool
         Ok((parsed, _)) => parsed,
         Err(error) => return eprintln!("[windows] {error}"),
     };
-    let profile = CliProfile::from_args(&args, launched_from_cli);
+    let cli_session = CliSession::from_args(&args, launched_from_cli);
     let CommandLine { workspaces, folder_uris, folders_to_add, mut files, new_window, reuse_window } = CommandLine::from_args(&parsed, &cwd);
     let last_active = cx.window_stack().unwrap_or_else(|| cx.windows()).into_iter().find_map(|window| window.downcast::<Workbench>());
     let setting = |key: &str, cx: &App| last_active.and_then(|handle| handle.read(cx).ok()).map(|workbench| workbench.setting(key));
     // shortcut: a `--folder-uri` opens in a new window, without `window.openFoldersInNewWindow`; reuse a window when a provider-backed folder is common.
     for uri in folder_uris.iter().cloned() {
         let files = std::mem::take(&mut files);
-        open_window_request(None, WindowRequest { workspace: Some(Workspace::folder_uri(uri)), files, profile: profile.clone(), ..WindowRequest::default() }, cx);
+        open_window_request(None, WindowRequest { workspace: Some(Workspace::folder_uri(uri)), files, cli_session: cli_session.clone(), ..WindowRequest::default() }, cx);
     }
     if parsed.positional.is_empty() && !folder_uris.is_empty() {
         return;
     }
     if parsed.positional.is_empty() {
-        let in_new_window = new_window || profile.is_forced() || (!reuse_window && setting("window.openWithoutArgumentsInNewWindow", cx).is_none_or(|value| value == "on"));
+        let in_new_window = new_window || (!reuse_window && setting("window.openWithoutArgumentsInNewWindow", cx).is_none_or(|value| value == "on"));
         match last_active.filter(|_| !in_new_window) {
             Some(handle) => drop(handle.update(cx, |workbench, window, cx| {
                 workbench.open_command_line_files(files, None, window, cx);
                 window.activate_window();
             })),
-            None => open_command_line_window(None, files, profile, cx),
+            None => open_command_line_window(None, files, cli_session, cx),
         }
         return;
     }
@@ -317,7 +308,7 @@ pub(crate) fn start_open_window(args: Vec<String>, cwd: PathBuf, from_dock: bool
                 let files = files.take().unwrap_or_default();
                 drop(handle.update(cx, |workbench, window, cx| workbench.relaunch(ShutdownReason::Load, Some(config::workspace::Workspace::unread(path)), files, window, cx)));
             }
-            None => open_command_line_window(Some(path), files.take().unwrap_or_default(), profile.clone(), cx),
+            None => open_command_line_window(Some(path), files.take().unwrap_or_default(), cli_session.clone(), cx),
         }
     }
     let Some(files) = files else { return };
@@ -328,7 +319,7 @@ pub(crate) fn start_open_window(args: Vec<String>, cwd: PathBuf, from_dock: bool
             workbench.open_command_line_files(files, None, window, cx);
             window.activate_window();
         })),
-        None => open_command_line_window(None, files, profile, cx),
+        None => open_command_line_window(None, files, cli_session, cx),
     }
 }
 
@@ -359,15 +350,15 @@ fn find_window_on_file(file: &Path, cx: &App) -> Option<WindowHandle<Workbench>>
 /// workspace unless a window has it open already (that one comes to the front), any other path as an empty window's
 /// file, nothing as an empty window. Opened after the caller's update.
 pub(super) fn open_new_window(path: Option<PathBuf>, cx: &mut App) {
-    open_command_line_window(path, FilesToOpen::default(), CliProfile::default(), cx);
+    open_command_line_window(path, FilesToOpen::default(), CliSession::default(), cx);
 }
 
-/// `open_new_window` for a command line, with its `--profile` or `--profile-temp` and the files to open in it.
-pub(super) fn open_command_line_window(path: Option<PathBuf>, files: FilesToOpen, profile: CliProfile, cx: &mut App) {
-    open_window_request(path.map(Openable::of), WindowRequest { files, profile, ..WindowRequest::default() }, cx);
+/// Open the files from a command line in a new window.
+pub(super) fn open_command_line_window(path: Option<PathBuf>, files: FilesToOpen, cli_session: CliSession, cx: &mut App) {
+    open_window_request(path.map(Openable::of), WindowRequest { files, cli_session, ..WindowRequest::default() }, cx);
 }
 
-/// `open_new_window` of an already classified `openable`, with `request`'s files, profile and recent entry.
+/// `open_new_window` of an already classified `openable`, with `request`'s files and recent entry.
 pub(super) fn open_window_request(openable: Option<Openable>, mut request: WindowRequest, cx: &mut App) {
     match openable {
         Some(Openable::Workspace(path)) => request.workspace = Some(config::workspace::Workspace::open(path)),

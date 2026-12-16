@@ -198,6 +198,21 @@ fn open_find<'a>(cx: &'a mut TestAppContext, name: &str, text: &str) -> (gpui::E
     (workbench, cx, dir)
 }
 
+#[gpui::test]
+fn ctrl_navigates_words_and_returns_focus_from_find(cx: &mut TestAppContext) {
+    let (workbench, cx, dir) = open_find(cx, "find-ctrl", "two words");
+    workbench.update_in(cx, |workbench, window, cx| workbench.execute_command("actions.find", vec![], window, cx));
+    cx.run_until_parked();
+    cx.simulate_input("two words");
+    cx.simulate_keystrokes("ctrl-left");
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.find.find_input.selection), (4, 4));
+    cx.simulate_keystrokes("ctrl-delete");
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.find.find_input.value.clone()), "two ");
+    cx.simulate_keystrokes("ctrl-down");
+    assert!(workbench.update_in(cx, |workbench, window, _| workbench.editor_focus.is_focused(window)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// findWidget.ts: Ctrl+Enter breaks the find input's line (`_onFindInputKeyDown`), the input and the widget grow
 /// (`flexibleHeight`, `_getHeight`), and Up in a multi-line input moves its caret, not through the history.
 #[gpui::test]

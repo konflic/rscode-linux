@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs `cargo gc test` in native/ and prints only compile errors, failed tests and the summary lines.
 # Exits non-zero when cargo fails or when the filters match no test, so a mistyped filter cannot pass.
-# Usage: port/tools/cargo-test [-p <crate>] [<filter or test flag>...]   (default crate: app; the rest goes after --)
+# Usage: port/tools/cargo-test [-p <crate>] [--lib] [<filter or test flag>...]   (default crate: app)
 set -uo pipefail
 cd "$(dirname "$0")/../../native"
 crate=app
@@ -9,9 +9,14 @@ if [[ ${1:-} == -p ]]; then
   crate=$2
   shift 2
 fi
+targets=()
+if [[ ${1:-} == --lib ]]; then
+  targets+=(--lib)
+  shift
+fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-cargo gc test -p "$crate" -- "$@" >"$log" 2>&1
+cargo gc test -p "$crate" "${targets[@]}" -- "$@" >"$log" 2>&1
 status=$?
 awk -v status="$status" '
   /^test result:/ {

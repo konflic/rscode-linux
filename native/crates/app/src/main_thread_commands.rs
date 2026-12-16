@@ -95,7 +95,6 @@ fn route(proxy: &str, method: &str) -> Option<(Path, Handler)> {
             (Observed, |workbench, request, _, cx| workbench.handle_observed_request(&request, cx))
         }
         ("MainThreadDebugService", _) => (Forwarded, |workbench, request, window, cx| workbench.handle_debug_request(request, window, cx)),
-        ("MainThreadTesting", _) => (Forwarded, |workbench, request, window, cx| workbench.handle_testing_request(request, window, cx)),
         ("MainThreadTerminalService" | "MainThreadTerminalShellIntegration", _) => (Forwarded, |workbench, request, window, cx| workbench.handle_terminal_request(request, window, cx)),
         ("MainThreadTask", _) => (Forwarded, |workbench, request, window, cx| workbench.handle_task_request(request, window, cx)),
         ("MainThreadCommands", "$registerCommand") => (Forwarded, |workbench, request, _, _| {

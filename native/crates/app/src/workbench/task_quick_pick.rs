@@ -586,11 +586,11 @@ impl Workbench {
 
     /// `_openTaskFile`: an existing tasks.json opens; without one, a template is picked and written.
     pub(super) fn open_task_config(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let existing = config::service::FOLDER_CONFIG_DIRS.iter().map(|dir| folder.join(dir).join("tasks.json")).find(|path| path.exists());
-        if let Some(path) = existing {
+        let path = config::service::folder_config_dir(&folder).join("tasks.json");
+        if path.exists() {
             return self.open_tasks_file(path, true, window, cx);
         }
-        self.pick_task_template(folder.join(".vscode").join("tasks.json"), window, cx);
+        self.pick_task_template(path, window, cx);
     }
 
     /// `workbench.action.tasks.openUserTasks` (`_openTaskFile` of `TaskSourceKind.User`): the profile's tasks.json
@@ -770,6 +770,31 @@ mod tests {
         let task = Task { group: Some(json!({ "_id": "build", "isDefault": true })), ..Task::default() };
         assert!(in_group(&task, "build") && task_is_default(&task));
         assert!(!in_group(&task, "test"));
+    }
+
+    #[gpui::test]
+    fn run_test_task_lists_only_the_project_test_group(cx: &mut gpui::TestAppContext) {
+        let (workbench, cx, receiver, dir) = super::super::goto_symbol::tests::open(cx, "test-task-group", "");
+        drop(receiver);
+        std::fs::create_dir_all(dir.join(".vscode")).unwrap();
+        std::fs::write(dir.join(".vscode/tasks.json"), r#"{"version":"2.0.0","tasks":[
+            {"label":"Compile","type":"shell","command":"echo build","group":"build"},
+            {"label":"Unit Tests","type":"shell","command":"echo test","group":"test"}
+        ]}"#).unwrap();
+        let workspace = config::workspace::Workspace::folder(dir.clone());
+        let settings = config::service::Settings::load(config::registry::Registry::with_extensions(&[]), dir.join("User"), Some(workspace));
+        workbench.update_in(cx, |workbench, window, cx| {
+            *workbench.settings.lock().unwrap() = settings;
+            workbench.start_tasks();
+            drop(workbench.execute_command("workbench.action.tasks.test", Vec::new(), window, cx));
+        });
+        cx.run_until_parked();
+        workbench.read_with(cx, |workbench, _| {
+            let picker = workbench.quick_inputs.current().expect("test task picker");
+            let labels: Vec<_> = picker.rows.iter().map(|row| row.item.label.as_str()).collect();
+            assert_eq!(labels, ["Unit Tests"]);
+        });
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[gpui::test]

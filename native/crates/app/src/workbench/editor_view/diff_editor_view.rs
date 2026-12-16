@@ -246,16 +246,7 @@ impl Workbench {
         let mut quit_early = false;
         for id in ids {
             let mut input = self.editors.diffs.remove(&id).expect("listed above");
-            // An embedded diff of read-only models keeps the zones it placed while another group's editor is active.
-            if input.embedded && Some(id) != active {
-                self.editors.diffs.insert(id, input);
-                continue;
-            }
-            // testResultsOutput.ts `diffEditorOptions`: an embedded diff widget reads no `diffEditor.*` setting.
-            let (options, side_by_side, hide_unchanged) = match input.embedded {
-                true => (diff::DiffOptions { ignore_trim_whitespace: false, max_computation_time_ms: 5000, compute_moves: false, extend_to_subwords: false }, true, None),
-                false => (options, side_by_side, self.hide_unchanged_regions()),
-            };
+            let hide_unchanged = self.hide_unchanged_regions();
             let placed = std::mem::take(&mut input.placed_zones);
             let placed_unchanged = std::mem::take(&mut input.placed_unchanged);
             if let Some(modified) = self.editors.diff_modified_mut(&mut input.modified_editor, &input.modified) {
@@ -603,14 +594,13 @@ impl Workbench {
             .when(!input.inline_now, |pane| pane.border_l_1().border_color(border))
             .children(self.code_editor_area(modified, window, cx))
             .when(!input.inline_now, |pane| pane.when_some(shadow, |pane, shadow| pane.child(div().absolute().top_0().bottom_0().left(px(-6.)).w(px(6.)).child(side_shadow(shadow)))));
-        // testResultsOutput.ts `diffEditorOptions`: `renderOverviewRuler: false`.
-        body.child(modified_pane).when(!input.embedded, |body| body.child(self.diff_overview(input, modified, cx).w(px(DIFF_OVERVIEW_WIDTH)).flex_none().h_full()))
+        body.child(modified_pane).child(self.diff_overview(input, modified, cx).w(px(DIFF_OVERVIEW_WIDTH)).flex_none().h_full())
     }
 
     /// Side by side, the original pane's width: left of the sash, which splits the width left of the overview ruler
     /// (diffEditorWidget.ts), less the gutter taken from the original editor.
     fn diff_original_pane_width(&self, input: &DiffInput) -> f32 {
-        let width = self.editors.diff_part_width.get() - if input.embedded { 0. } else { DIFF_OVERVIEW_WIDTH };
+        let width = self.editors.diff_part_width.get() - DIFF_OVERVIEW_WIDTH;
         crate::diff_editor::sash_left(None, width) - self.diff_gutter_width(input)
     }
 
@@ -734,7 +724,7 @@ impl Workbench {
         }
         match placed_zones.iter().find(|placed| placed.0 == id) {
             Some((_, zone)) => self.diff_zone_view(zone, self.editors.viewport.line_height, content_left).flex_none(),
-            None => self.testing_diff_lens(editor, id, height, content_left).unwrap_or_else(|| div().h(px(height))).flex_none(),
+            None => div().h(px(height)).flex_none(),
         }
     }
 

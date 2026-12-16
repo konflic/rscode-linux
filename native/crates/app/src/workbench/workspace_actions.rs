@@ -12,7 +12,6 @@ use super::Workbench;
 use super::command_line::{FileToOpen, FilesToOpen, sanitized};
 use super::file_dialogs::Pick;
 use super::lifecycle::ShutdownReason;
-use crate::CliProfile;
 use crate::commands::Outcome;
 use crate::dialog;
 use crate::file_dialog::FileDialog;
@@ -45,15 +44,12 @@ impl Openable {
     }
 }
 
-/// windowsMainService.ts `IOpenConfiguration`: `forceNewWindow`, `forceReuseWindow`, `noRecentEntry`, `forceProfile`
-/// and `forceTempProfile` (as `profile`), and whether an extension asked (`OpenContext.API`) rather than a menu or
-/// dialog.
+/// Window reuse, recent entry policy and whether the caller is an extension.
 #[derive(Clone, Default)]
 pub(super) struct OpenConfig {
     pub force_new_window: bool,
     pub force_reuse_window: bool,
     pub no_recent_entry: bool,
-    pub profile: CliProfile,
     pub api: bool,
 }
 
@@ -78,9 +74,9 @@ impl OpenConfig {
         }
     }
 
-    /// A window for `files` with the config's profile and recent entry.
+    /// A window for `files` with the requested recent entry policy.
     fn window_request(&self, files: FilesToOpen) -> crate::WindowRequest {
-        crate::WindowRequest { files, profile: self.profile.clone(), no_recent_entry: self.no_recent_entry, ..crate::WindowRequest::default() }
+        crate::WindowRequest { files, no_recent_entry: self.no_recent_entry, ..crate::WindowRequest::default() }
     }
 }
 
@@ -98,8 +94,7 @@ impl Workbench {
                 Some(options) => options.clone(),
                 None => Value::Null,
             };
-            let profile = CliProfile { name: options["forceProfile"].as_str().map(String::from), temp: options["forceTempProfile"] == true, ..CliProfile::default() };
-            let config = OpenConfig { force_new_window: options["forceNewWindow"] == true, force_reuse_window: options["forceReuseWindow"] == true, no_recent_entry: options["noRecentEntry"] == true, profile, api: true };
+            let config = OpenConfig { force_new_window: options["forceNewWindow"] == true, force_reuse_window: options["forceReuseWindow"] == true, no_recent_entry: options["noRecentEntry"] == true, api: true };
             let Some(uri) = args.first().filter(|uri| uri.is_object()) else {
                 return workbench.pick_and_open(Pick::Folder, config.force_new_window, window, cx);
             };
@@ -352,7 +347,7 @@ impl Workbench {
             picks.push(entry);
         }
         let mut input = QuickInput::new(0, Kind::QuickPick);
-        input.placeholder = Some("Select to open (hold Cmd-key to force new window or Option-key for same window)".into());
+        input.placeholder = Some("Select to open (hold Ctrl for a new window or Alt for the same window)".into());
         input.match_on_description = true;
         input.set_items(entries);
         let first_is_current = workspace_picks > 0 && recently_opened::path(&picks[0]) == current;
@@ -371,9 +366,10 @@ impl Workbench {
                 let Some(input) = self.quick_inputs.get(id) else { return };
                 let Some(&handle) = input.selected_handles().first() else { return };
                 let openable = recent_openable(&picks[handle as usize]);
-                let force_new_window = window.modifiers().platform;
+                let modifiers = window.modifiers();
+                let config = OpenConfig { force_new_window: modifiers.control, force_reuse_window: modifiers.alt, ..OpenConfig::default() };
                 self.hide_quick_input_by_id(id, window, cx);
-                self.open_window(vec![openable], None, force_new_window, window, cx);
+                self.open_window_with(vec![openable], None, config, window, cx);
             }
             // The button of the window's own workspace only tells it is open here; the others remove their entry.
             Event::TriggerItemButton(handle, _, _) => {

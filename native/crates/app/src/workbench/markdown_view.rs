@@ -1,12 +1,12 @@
 //! markdownRenderer.ts and editorMarkdownCodeBlockRenderer.ts from the parsed blocks: paragraphs, headings and
 //! lists in the UI font, code blocks tokenized in the editor font, links that open or run their command.
 
-use gpui::{prelude::FluentBuilder as _, AnyElement, BorderStyle, Context, Div, FontStyle, FontWeight, InteractiveElement, InteractiveText, IntoElement, MouseButton, ParentElement, Rgba, StrikethroughStyle, Styled, StyledText, TextRun, Window, canvas, div, px};
+use gpui::{prelude::FluentBuilder as _, AnyElement, BorderStyle, Context, Div, FontStyle, FontWeight, InteractiveText, IntoElement, ParentElement, Rgba, StrikethroughStyle, Styled, StyledText, TextRun, Window, canvas, div, px};
 use serde_json::Value;
 
 use super::Workbench;
 use super::editor_view::font_info::EditorFont;
-use super::text_selection::{TextSurface, text_rows};
+use super::text_selection::text_rows;
 use crate::markdown::{Block, Inline};
 
 const UI_FONT: &str = ".SystemUIFont";
@@ -27,15 +27,11 @@ pub(super) struct MarkdownStyle {
     /// A `code` span's background: `textCodeBlock.background` only in hovers, suggest details and parameter hints
     /// (hover.css, suggest.css, parameterHints.css).
     pub code_background: Option<Rgba>,
-    /// `userSelect: text`: the text takes part in the window's one `TextSelection`.
-    pub selectable: bool,
     /// editorMarkdownCodeBlockRenderer.ts `getFontInfo`: the font of a code block, the code editor's under an editor
     /// widget; none draws it in the port's editor font at 12px.
     pub code_font: Option<EditorFont>,
 }
 
-/// The selectable markdown's texts in the window's `TextSelection`.
-pub(super) const MARKDOWN_TEXTS: TextSurface = "markdown";
 impl Workbench {
     /// The blocks stacked with `p, .code, ul` 8px apart (hoverWidget.css `margin: 8px 0`, none at the ends); a code
     /// block without a language takes `model_language` (`editor.getModel().getLanguageId()`).
@@ -120,12 +116,10 @@ impl Workbench {
         let line_height = font.line_height;
         let mut code = div().flex().flex_col().font_family(font.family).font_weight(font.weight).text_size(px(font.size)).line_height(px(line_height));
         for index in 0..lines.len() {
-            let separator = if index == 0 { "\n\n" } else { "\n" };
             let runs = tokens.token_styles(&self.theme, &lines, index, 4);
             let content = crate::editor::expand_tabs(&lines[index], 4);
-            let line = StyledText::new(content.clone()).with_highlights(runs);
-            let selection = style.selectable.then(|| self.selectable_text(MARKDOWN_TEXTS, line.layout(), content.clone().into(), separator));
-            code = code.child(div().relative().min_h(px(line_height)).children(selection).child(line));
+            let line = StyledText::new(content).with_highlights(runs);
+            code = code.child(div().relative().min_h(px(line_height)).child(line));
         }
         div().child(code)
     }
@@ -143,7 +137,7 @@ impl Workbench {
     /// so the row wraps between words as the browser's inline flow does.
     pub(super) fn markdown_inline(&self, id: &str, inline: &Inline, style: MarkdownStyle, cx: &mut Context<Self>) -> gpui::AnyElement {
         if inline.icons.is_empty() {
-            return self.markdown_text(id, inline, style, false, cx).into_any_element();
+            return self.markdown_text(id, inline, style, cx).into_any_element();
         }
         let mut row = div().flex().flex_wrap().items_center();
         let mut icons = inline.icons.iter().peekable();
@@ -151,7 +145,7 @@ impl Workbench {
         for (index, char) in inline.text.char_indices() {
             let icon_here = icons.peek().is_some_and(|(at, _)| *at == index);
             if icon_here && index > start {
-                row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..index), style, start > 0, cx));
+                row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..index), style, cx));
                 start = index;
             }
             // shortcut: an icon is not part of its link, so `[$(copy)](command:…)` cannot be clicked; upgrade with ledger.md Later "markdown icon links and images".
@@ -159,12 +153,12 @@ impl Workbench {
                 row = row.child(self.icon(icon, 16., 16., style.foreground));
             }
             if char == ' ' {
-                row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..index + 1), style, start > 0, cx));
+                row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..index + 1), style, cx));
                 start = index + 1;
             }
         }
         if inline.text.len() > start {
-            row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..inline.text.len()), style, start > 0, cx));
+            row = row.child(self.markdown_text(&format!("{id}-{start}"), &inline_slice(inline, start..inline.text.len()), style, cx));
         }
         for (_, icon) in icons {
             row = row.child(self.icon(icon, 16., 16., style.foreground));
@@ -174,8 +168,7 @@ impl Workbench {
 
     /// A paragraph's runs: bold, italic, strikethrough, `code` in the editor font with the style's code colors,
     /// links in the style's link color that open on click, a focused one in a 1px `focusBorder` outline.
-    /// `joined`: the text goes on in the row of the one before it.
-    fn markdown_text(&self, id: &str, inline: &Inline, style: MarkdownStyle, joined: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn markdown_text(&self, id: &str, inline: &Inline, style: MarkdownStyle, cx: &mut Context<Self>) -> AnyElement {
         let link_color = style.link_foreground;
         let mut runs = Vec::new();
         let mut links = Vec::new();
@@ -223,7 +216,6 @@ impl Workbench {
         let targets: Vec<String> = links.into_iter().map(|(_, target)| target).collect();
         let text = StyledText::new(inline.text.clone()).with_runs(runs);
         let layout = text.layout().clone();
-        let selection = style.selectable.then(|| self.selectable_text(MARKDOWN_TEXTS, &layout, inline.text.clone().into(), if joined { "" } else { "\n\n" }));
         let workbench = cx.entity().downgrade();
         let open = style.action_handler.unwrap_or(Workbench::open_markdown_link);
         let text = InteractiveText::new(id.to_owned(), text).on_click(ranges, move |index, window, cx| {
@@ -231,7 +223,7 @@ impl Workbench {
             let _ = workbench.update(cx, |workbench, cx| open(workbench, &target, window, cx));
         });
         let focused: Vec<_> = inline.spans.iter().filter(|span| span.focused).map(|span| span.range.clone()).collect();
-        if focused.is_empty() && selection.is_none() {
+        if focused.is_empty() {
             return text.into_any_element();
         }
         // `.monaco-hover a:focus`: the outline goes around each row the link wraps to, inside its box.
@@ -248,19 +240,7 @@ impl Workbench {
         )
         .absolute()
         .inset_0());
-        div().relative().children(selection).child(text).children(outline).into_any_element()
-    }
-
-    /// `blocks` with `userSelect: text` (testResultsOutput.ts `MarkdownTestMessagePeek`).
-    pub(super) fn selectable_markdown_blocks(&mut self, id: &str, blocks: &[Block], style: MarkdownStyle, cx: &mut Context<Self>) -> Div {
-        self.text_selection.begin(MARKDOWN_TEXTS);
-        let root = self.markdown_blocks(id, blocks, MarkdownStyle { selectable: true, ..style }, "", cx);
-        let selector = id.to_owned();
-        let root = root.debug_selector(move || selector.clone()).on_mouse_down(MouseButton::Left, |_, window, cx| {
-            // A press on text that cannot be focused takes the focus from the editor, so Copy copies the text.
-            window.blur(cx);
-        });
-        self.text_selection_root(MARKDOWN_TEXTS, root, cx)
+        div().relative().child(text).children(outline).into_any_element()
     }
 
     /// `openerService.open` of a rendered link: `command:` runs the command with the JSON arguments of its query,

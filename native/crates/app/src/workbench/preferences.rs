@@ -92,10 +92,6 @@ impl OpenSettingsOptions {
 impl Workbench {
     pub(super) fn register_preferences_commands(&mut self) {
         self.commands.register("workbench.action.openSettingsJson", |workbench, args, window, cx| workbench.open_settings_json(Target::UserLocal, None, OpenSettingsOptions::sanitize(&args), window, cx));
-        // `openApplicationSettings`: the default profile's settings.json, the user settings in the default profile.
-        self.commands.register("workbench.action.openApplicationSettingsJson", |workbench, args, window, cx| {
-            workbench.open_settings_json(Target::Application, None, OpenSettingsOptions::sanitize(&args), window, cx)
-        });
         self.commands.register("workbench.action.openWorkspaceSettingsFile", |workbench, args, window, cx| {
             if workbench.settings.lock().unwrap().workspace.is_none() {
                 workbench.notify(Notification::new(Severity::Info, "Open a folder or workspace first to create workspace or folder settings."));

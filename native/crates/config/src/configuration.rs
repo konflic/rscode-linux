@@ -14,8 +14,6 @@ use crate::model::{Change, ConfigurationModel, compare, merge_changes};
 #[derive(Clone, Debug, Default)]
 pub struct Configuration {
     pub defaults: ConfigurationModel,
-    /// `ApplicationConfiguration`: the default profile's application settings in a profile with its own settings.
-    pub application: ConfigurationModel,
     pub local_user: ConfigurationModel,
     pub workspace: ConfigurationModel,
     /// Each workspace folder and its `.vscode` settings; a folder window has one.
@@ -48,7 +46,6 @@ pub struct Inspected {
     pub value: Option<Value>,
     pub default_value: Option<Value>,
     pub policy_value: Option<Value>,
-    pub application: Layer,
     pub user_local: Layer,
     pub workspace: Layer,
     pub workspace_folder: Layer,
@@ -66,7 +63,6 @@ impl Configuration {
     pub fn get_value(&self, section: Option<&str>, overrides: &Overrides) -> Option<Value> {
         let folder = self.folder_for(overrides.resource);
         if overrides.override_identifier.is_none()
-            && self.application.keys.is_empty()
             && self.local_user.keys.is_empty()
             && self.workspace.keys.is_empty()
             && self.policy.keys.is_empty()
@@ -88,7 +84,7 @@ impl Configuration {
     /// contextKeyService.ts `ConfigAwareContextValuesContainer`: `config.<setting>` is the setting's value, one key per
     /// value that is not an object. Kept until a layer changes: the workbench asks for them several times a frame.
     pub fn context_keys(&self) -> HashMap<String, Value> {
-        let empty_overrides = self.application.keys.is_empty() && self.local_user.keys.is_empty() && self.workspace.keys.is_empty() && self.policy.keys.is_empty();
+        let empty_overrides = self.local_user.keys.is_empty() && self.workspace.keys.is_empty() && self.policy.keys.is_empty();
         if empty_overrides && let Some(keys) = &self.default_context_keys {
             return (**keys).clone();
         }
@@ -124,21 +120,17 @@ impl Configuration {
             value: self.get_value(Some(key), overrides),
             default_value: layer(Some(&self.defaults)).value,
             policy_value: self.policy.get_value(Some(key)),
-            application: layer((!self.application.keys.is_empty()).then_some(&self.application)),
             user_local: layer(Some(&self.local_user)),
             workspace: layer(self.has_workspace.then_some(&self.workspace)),
             workspace_folder: layer(self.folder_model_for(overrides.resource)),
         }
     }
 
-    /// `getConsolidatedConfigurationModel`: defaults, then application, user, workspace and the folder the resource is in,
+    /// `getConsolidatedConfigurationModel`: defaults, then user, workspace and the folder the resource is in,
     /// then the `[language]` block, then the policy values.
     fn consolidated(&self, overrides: &Overrides) -> ConfigurationModel {
         let folder = self.folder_model_for(overrides.resource);
         let mut layers = Vec::with_capacity(4);
-        if !self.application.keys.is_empty() {
-            layers.push(self.application.clone());
-        }
         if !self.local_user.keys.is_empty() {
             layers.push(self.local_user.clone());
         }
@@ -177,15 +169,6 @@ impl Configuration {
             self.policy = policy;
             self.layers_changed();
         }
-        change
-    }
-
-    /// `compareAndUpdateApplicationConfiguration`. The change compares the raw files, so a model parsed with other
-    /// scopes or exclusions from the same file is taken even when it reports no change.
-    pub fn compare_and_update_application(&mut self, application: ConfigurationModel) -> Change {
-        let change = compare(Some(&self.application), Some(&application));
-        self.application = application;
-        self.layers_changed();
         change
     }
 
@@ -229,7 +212,7 @@ impl Configuration {
         json!({
             "defaults": self.defaults.to_json(),
             "policy": self.policy.to_json(),
-            "application": self.application.to_json(),
+            "application": empty,
             "userLocal": self.local_user.to_json_with_raw(),
             "userRemote": empty,
             "workspace": self.workspace.to_json(),

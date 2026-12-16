@@ -66,8 +66,6 @@ pub enum Owner {
     SimpleFileDialog(Box<crate::workbench::simple_file_dialog::SimpleFileDialog>),
     /// Its overwrite or create folder prompt.
     SimpleFileDialogPrompt(crate::workbench::simple_file_dialog::SimpleFileDialogPrompt),
-    /// The Profiles editor's Import Profile...: a template URL as typed, or Select File...
-    ProfileTemplateImport,
     /// Configure Display Language: the languages, by item handle.
     /// Help: List Signal Sounds and Help: List Signal Announcements.
     AccessibilitySignals(crate::workbench::accessibility::SignalHelp),
@@ -284,7 +282,6 @@ impl Workbench {
             Owner::TaskTemplates(_) => self.task_template_event(id, event, window, cx),
             Owner::CustomizeLayout(_) => self.customize_layout_event(id, event, window, cx),
             Owner::LayoutName(_) => self.layout_name_event(id, event, window, cx),
-            Owner::ProfileTemplateImport => self.profile_template_import_event(id, event, window, cx),
             Owner::Snippets(_) => self.snippet_picker_event(id, event, window, cx),
             Owner::SnippetFileName(_) => self.snippet_file_name_event(id, event, window, cx),
             Owner::GraphRefs(_) => self.graph_ref_picker_event(id, event, window, cx),

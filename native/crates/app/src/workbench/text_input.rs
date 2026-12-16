@@ -114,7 +114,7 @@ impl Workbench {
         });
         let settings = self.settings.lock().unwrap();
         let Some(limits) = local_history::tracked(&settings, path, metadata.len()) else { return };
-        let history_home = settings.user_home().join("History");
+        let history_home = super::command_line::USER_DATA.get().map_or_else(|| settings.user_home().join("History"), |data| data.join("User/History"));
         drop(settings);
         let timestamp = metadata.modified().ok().and_then(|modified| modified.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_millis() as i64);
         let (resource, path) = (uri_string(scheme, path), path.to_path_buf());

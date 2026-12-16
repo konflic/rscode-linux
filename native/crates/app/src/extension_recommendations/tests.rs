@@ -13,14 +13,14 @@ fn write(folder: &Path, dir: &str, text: &str) {
 }
 
 #[test]
-fn rscode_wins_per_key_over_vscode() {
+fn only_vscode_recommendations_apply() {
     let folder = temp_folder("per-key");
     write(&folder, ".vscode", r#"{ // comment
         "recommendations": ["a.vscode"], "unwantedRecommendations": ["b.vscode"], }"#);
     write(&folder, ".rscode", r#"{ "recommendations": ["a.rscode"] }"#);
     let config = read_folder_config(&folder);
-    assert_eq!(config.recommendations, Some(vec!["a.rscode".into()]));
-    assert_eq!(config.unwanted_recommendations, Some(vec!["b.vscode".into()]), "a key only .vscode has stays");
+    assert_eq!(config.recommendations, Some(vec!["a.vscode".into()]));
+    assert_eq!(config.unwanted_recommendations, Some(vec!["b.vscode".into()]));
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

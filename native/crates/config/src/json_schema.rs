@@ -446,7 +446,6 @@ pub fn settings_schemas(registry: &Registry, in_workspace: bool) -> Vec<(&'stati
         (RESOURCE_LANGUAGE_SETTINGS_SCHEMA_ID, json!({ "properties": resource_language, "patternProperties": {}, "additionalProperties": true, "allowTrailingCommas": true, "allowComments": true })),
         ("vscode://schemas/settings/default", defaults_schema),
         ("vscode://schemas/settings/user", settings_schema(Value::Object(all))),
-        ("vscode://schemas/settings/profile", settings_schema(properties(&[Scope::Machine, Scope::MachineOverridable, Scope::Window, Scope::Resource]))),
         ("vscode://schemas/settings/machine", settings_schema(properties(&[Scope::ApplicationMachine, Scope::Machine, Scope::MachineOverridable, Scope::Window, Scope::Resource]))),
         ("vscode://schemas/settings/workspace", workspace),
         ("vscode://schemas/settings/folder", folder),

@@ -134,6 +134,16 @@ fn placeholder(context: WidgetContext) -> &'static str {
 const CONTEXT_LABELS: [(WidgetContext, &str); 4] = [(WidgetContext::Condition, "Expression"), (WidgetContext::HitCount, "Hit Count"), (WidgetContext::LogMessage, "Log Message"), (WidgetContext::TriggerPoint, "Wait for Breakpoint")];
 
 impl Workbench {
+    /// Bind the breakpoint and its location to the command selected from the gutter menu.
+    fn bound_command(&mut self, command: &str, args: Vec<Value>) -> String {
+        let id = format!("_debug.bound:{command}:{}", Value::from(args.clone()));
+        if self.commands.get(&id).is_none() {
+            let command = command.to_owned();
+            self.commands.register(id.clone(), move |workbench, _, window, cx| workbench.execute_command(&command, args.clone(), window, cx));
+        }
+        id
+    }
+
     pub(super) fn register_breakpoint_widget_commands(&mut self) {
         self.commands.register("breakpointWidget.action.acceptInput", |workbench, _, window, cx| {
             workbench.accept_breakpoint_widget(window, cx);
@@ -284,8 +294,7 @@ impl Workbench {
             (None, None) if self.debug_view_hint_line() == Some((uri_string.clone(), index)) && self.can_set_breakpoints_in(editor) => {
                 cell = cell.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(0.4).child(self.breakpoint_icon("debug-hint", 16.)));
             }
-            (None, None) => cell = cell.children(self.test_glyph(editor, line, cx)),
-            (None, Some(_)) => {}
+            (None, _) => {}
         }
         if let Some(icon) = frame {
             cell = cell.child(div().absolute().inset_0().flex().items_center().justify_center().child(self.breakpoint_icon(icon, 16.)));
@@ -327,10 +336,6 @@ impl Workbench {
 
     /// callStackEditorContribution.ts: the top frame of each stopped thread in this file, and the focused frame.
     fn stack_frames_in(&self, editor: &OpenEditor) -> Vec<(u32, bool, bool)> {
-        // callStackWidget.ts `setupEditorAfterModel`: a call stack frame's editor shows its own line, no glyph.
-        if let Some(frame) = self.call_stack_frame(editor) {
-            return vec![(frame.line as u32, true, false)];
-        }
         let path = editor.document().path.to_string_lossy().into_owned();
         let mut frames = Vec::new();
         for session in &self.debug.sessions {
@@ -722,7 +727,25 @@ mod tests {
     use serde_json::json;
 
     use super::super::Workbench;
-    use super::super::testing_gutter::tests::{command_titled, titles, workbench_with_tests};
+    use crate::menus::MenuAction;
+
+    fn titles(actions: &[MenuAction]) -> Vec<String> {
+        actions
+            .iter()
+            .map(|action| match action {
+                MenuAction::Command { title, .. } => title.clone(),
+                MenuAction::Submenu { title, .. } => format!("{title} >"),
+                MenuAction::Separator => "---".into(),
+            })
+            .collect()
+    }
+
+    fn command_titled(actions: &[MenuAction], wanted: &str) -> String {
+        actions.iter().find_map(|action| match action {
+            MenuAction::Command { id, title, .. } if title == wanted => Some(id.clone()),
+            _ => None,
+        }).unwrap_or_else(|| panic!("no {wanted} in {:?}", titles(actions)))
+    }
     use super::WidgetContext;
     use crate::debug::BreakpointData;
     use crate::debug::session::Session;
@@ -792,12 +815,11 @@ mod tests {
         })
     }
 
-    /// editorLineNumberMenu.ts `doShow`: the debug generator's `2_debug` group follows the tests' `1_testing` one; Add
-    /// Triggered Breakpoint... opens the widget on Wait for Breakpoint, which adds a breakpoint triggered by the first
+    /// Add Triggered Breakpoint... opens the widget on Wait for Breakpoint, which adds a breakpoint triggered by the first
     /// other one.
     #[gpui::test]
-    fn the_gutter_menu_adds_a_triggered_breakpoint_after_the_tests_actions(cx: &mut TestAppContext) {
-        let (workbench, cx, _host) = workbench_with_tests("debug-gutter-menu", &[("c\0t", "t", 1)], cx);
+    fn the_gutter_menu_adds_a_triggered_breakpoint(cx: &mut TestAppContext) {
+        let (workbench, cx, ..) = super::super::goto_symbol::tests::open(cx, "debug-gutter-menu", "one\ntwo\nthree\n");
         let uri = workbench.update(cx, |workbench, _| {
             add_debugger(workbench);
             let uri = workbench.editors.active().unwrap().document().uri();
@@ -805,7 +827,7 @@ mod tests {
             uri
         });
         let actions = line_menu(&workbench, 0, cx);
-        assert_eq!(titles(&actions), ["Run Test", "Debug Test", "Execute Using Profile...", "Reveal in Test Explorer", "---", "Add Breakpoint", "Add Conditional Breakpoint...", "Add Logpoint...", "Add Triggered Breakpoint..."]);
+        assert_eq!(titles(&actions), ["Add Breakpoint", "Add Conditional Breakpoint...", "Add Logpoint...", "Add Triggered Breakpoint..."]);
         workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command(&command_titled(&actions, "Add Triggered Breakpoint..."), Vec::new(), window, cx)));
         cx.run_until_parked();
         let trigger = workbench.read_with(cx, |workbench, _| {
@@ -821,7 +843,7 @@ mod tests {
     /// `getContextMenuActions`: one breakpoint's actions, submenus for several, Run to Line while stopped.
     #[gpui::test]
     fn the_gutter_menu_acts_on_the_lines_breakpoints(cx: &mut TestAppContext) {
-        let (workbench, cx, _host) = workbench_with_tests("debug-gutter-breakpoints", &[], cx);
+        let (workbench, cx, ..) = super::super::goto_symbol::tests::open(cx, "debug-gutter-breakpoints", "one\ntwo\nthree\n");
         workbench.update(cx, |workbench, _| {
             add_debugger(workbench);
             let uri = workbench.editors.active().unwrap().document().uri();

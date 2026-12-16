@@ -67,8 +67,10 @@ impl Workbench {
         });
         self.commands.register("workbench.action.terminal.fontZoomIn", |workbench, _, _, _| workbench.zoom_terminal_font(1.));
         self.commands.register("workbench.action.terminal.fontZoomOut", |workbench, _, _, _| workbench.zoom_terminal_font(-1.));
-        self.commands.register("workbench.action.terminal.fontZoomReset", |workbench, _, _, _| {
+        self.commands.register("workbench.action.terminal.fontZoomReset", |workbench, _, _, cx| {
+            workbench.terminal_view.font_zoom.set_level(0.);
             workbench.update_setting("terminal.integrated.fontSize", json!(DEFAULT_FONT_SIZE));
+            cx.notify();
             Outcome::done()
         });
     }
@@ -129,6 +131,11 @@ impl Workbench {
             secondary: 0,
             show_progress: true,
         })
+    }
+
+    pub(super) fn terminal_font_size(&self) -> f32 {
+        let size = self.setting("terminal.integrated.fontSize").as_f64().unwrap_or(DEFAULT_FONT_SIZE);
+        clamp_font_size(size * f64::from(self.terminal_view.font_zoom.multiplier())) as f32
     }
 
     /// `FontZoomIn` and `FontZoomOut`: the font size setting by one, clamped to 6..100 (`clampTerminalFontSize`).

@@ -344,7 +344,7 @@ impl Workbench {
         if optimized && provider == Provider::Editor {
             "The application is configured to be optimized for usage with a Screen Reader.\n".into()
         } else if !optimized {
-            "The application is configured to never be optimized for usage with a Screen Reader.\nConfigure the application to be optimized for usage with a Screen Reader (Command+E).\n".into()
+            "The application is configured to never be optimized for usage with a Screen Reader.\nConfigure the application to be optimized for usage with a Screen Reader<keybinding:editor.action.toggleScreenReaderAccessibilityMode>.\n".into()
         } else {
             String::new()
         }
@@ -749,7 +749,7 @@ impl Workbench {
         self.accessibility.view.focus.is_focused(window) && self.accessible_view_text_key(keystroke, window, cx)
     }
 
-    /// As its read-only code editor takes them: cursor moves with Shift selecting, Cmd+A, Cmd+C, Escape, Shift+Tab to
+    /// As its read-only code editor takes them: cursor moves with Shift selecting, Ctrl+A, Ctrl+C, Escape, Shift+Tab to
     /// the toolbar, Enter (`editor.action.openLink`, no links in this content), and with
     /// `accessibility.accessibleView.closeOnKeyPress` a typed key closes the view.
     fn accessible_view_text_key(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -761,7 +761,7 @@ impl Workbench {
         let lines = &shown.lines;
         let head = shown.selection.head;
         let mut leftover = 0;
-        let moved = match (keystroke.key.as_str(), modifiers.platform, modifiers.alt || modifiers.control) {
+        let moved = match (keystroke.key.as_str(), modifiers.control, modifiers.alt || modifiers.platform) {
             ("escape", false, false) => {
                 self.hide_accessible_view(window, cx);
                 return true;
@@ -792,10 +792,10 @@ impl Workbench {
                 leftover = rest;
                 position
             }
-            ("up", true, false) => Position::default(),
-            ("down", true, false) => cursor::last_position(lines),
-            ("left", true, false) | ("home", false, false) => cursor::line_start(lines, head),
-            ("right", true, false) | ("end", false, false) => cursor::line_end(lines, head),
+            ("home", true, false) => Position::default(),
+            ("end", true, false) => cursor::last_position(lines),
+            ("home", false, false) => cursor::line_start(lines, head),
+            ("end", false, false) => cursor::line_end(lines, head),
             ("pageup", false, false) | ("pagedown", false, false) => {
                 let down = keystroke.key == "pagedown";
                 let line = if down { (head.line + visible_lines).min(lines.len() - 1) } else { head.line.saturating_sub(visible_lines) };
@@ -1125,6 +1125,7 @@ mod tests {
         let (help, lines, _) = shown.unwrap();
         assert!(help && view_focused);
         assert_eq!(lines[0], "The application is configured to never be optimized for usage with a Screen Reader.");
+        assert!(!lines[1].contains("Command+E"), "{}", lines[1]);
         assert_eq!(lines[2], "You are in a code editor.");
         let (go_to_symbol, alt) = if matches!(crate::keybindings::OS, crate::keybindings::Os::Macintosh) { ("Shift+Command+O", "Option") } else { ("Control+Shift+O", "Alt") };
         assert!(lines.iter().any(|line| *line == format!("Go to Symbol ({go_to_symbol}) to quickly navigate between symbols in the current file.")), "{lines:#?}");

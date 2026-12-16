@@ -116,7 +116,7 @@ impl Workbench {
     fn store_layers(&self) -> (Vec<Value>, Vec<Value>) {
         let inspected = self.settings.lock().unwrap().configuration.inspect(SETTING, &config::configuration::Overrides::default());
         let entries = |value: Option<Value>| value.and_then(|value| value.as_array().cloned()).unwrap_or_default();
-        (entries(inspected.default_value), entries(inspected.user_local.value.or(inspected.application.value)))
+        (entries(inspected.default_value), entries(inspected.user_local.value))
     }
 
     /// Writes the user's entries; none removes the setting, so the product's stores apply as they change.

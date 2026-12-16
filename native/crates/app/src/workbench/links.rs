@@ -1,5 +1,5 @@
 //! links.ts, getLinks.ts and links.css: the providers' links of the active model, underlined; with the
-//! multi-cursor modifier's opposite (Cmd with `editor.multiCursorModifier` alt) a link under the pointer turns
+//! multi-cursor modifier's opposite (Ctrl with `editor.multiCursorModifier` alt) a link under the pointer turns
 //! `editorLink.activeForeground` with a pointer cursor and a click opens it (`ClickLinkGesture`).
 
 use gpui::{Context, HighlightStyle, Hsla, Modifiers, Task, UnderlineStyle, Window, px};
@@ -15,7 +15,7 @@ use crate::editor::{ContentChanged, OpenEditor, Position, char_column, expand_ta
 use crate::language_features::Candidate;
 use crate::link_computer::compute_links;
 use crate::notifications::{Notification, Severity};
-use crate::workbench::editor_options::MOUSE_MIDDLE_CLICK_ACTION;
+use crate::workbench::editor_options::{LinkModifier, MOUSE_MIDDLE_CLICK_ACTION, MULTI_CURSOR_MODIFIER};
 
 const REGISTER: &str = "$registerDocumentLinkProvider";
 /// The editor worker's link provider (`editorWorkerService.ts` registers `computeLinks` for every model).
@@ -204,21 +204,13 @@ impl Workbench {
 
     /// `_onEditorMouseMove`: one active link at most, under the pointer while the trigger modifier is down.
     fn update_active_link(&mut self, cx: &mut Context<Self>) {
-        let active = match self.links.pointer.filter(|_| self.link_trigger_modifier(self.links.modifiers)) {
+        let active = match self.links.pointer.filter(|_| self.link_modifiers(self.links.modifiers).0) {
             Some(position) => self.link_index_at(position),
             None => None,
         };
         if active != self.links.active {
             self.links.active = active;
             cx.notify();
-        }
-    }
-
-    /// `hasTriggerModifier`: Cmd when the multi-cursor modifier is Alt, else Alt, and no other modifier counts.
-    fn link_trigger_modifier(&self, modifiers: Modifiers) -> bool {
-        match self.multi_cursor_modifier_is_cmd() {
-            true => modifiers.alt,
-            false => modifiers.platform,
         }
     }
 
@@ -232,7 +224,7 @@ impl Workbench {
     pub(super) fn links_mouse_up(&mut self, line: usize, visible: f32, modifiers: Modifiers, middle: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let triggered = match middle {
             true => self.active_editor_option(&MOUSE_MIDDLE_CLICK_ACTION) == "openLink",
-            false => self.link_trigger_modifier(modifiers),
+            false => self.link_modifiers(modifiers).0,
         };
         let Some(editor) = self.editors.active().filter(|_| triggered) else { return false };
         let Some(anchor) = super::content_hover::anchor_at(editor, line, visible).filter(|anchor| anchor.start < anchor.end) else { return false };
@@ -327,8 +319,7 @@ impl Workbench {
         }
         let text = &editor.document().lines[anchor.line];
         let column = utf16_column(text, anchor.start) + 1;
-        let use_meta_key = !self.multi_cursor_modifier_is_cmd();
-        let kb = if use_meta_key { "cmd + click" } else { "option + click" };
+        let kb = LinkModifier::for_multi_cursor(self.editor_option(editor, &MULTI_CURSOR_MODIFIER)).label();
         let mut parts = Vec::new();
         for link in &self.links.list {
             let line = anchor.line + 1;

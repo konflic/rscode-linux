@@ -69,7 +69,6 @@ pub const NATIVE_CLI_COMMANDS: [&str; 3] = ["tunnel", "serve-web", "agent"];
 const HELP_CATEGORIES: [(char, &str); 4] = [('o', "Options"), ('e', "Extensions Management"), ('t', "Troubleshooting"), ('m', "Model Context Protocol")];
 
 const CLI_DATA_DIR: &str = "Directory where CLI metadata should be stored.";
-const PROFILE: &str = "Opens the provided folder or workspace with the given profile and associates the profile with the workspace. If the profile does not exist, a new empty one is created.";
 
 pub const CHAT_OPTIONS: &[Opt] = &[
     strings("_").desc("The prompt to use as chat."),
@@ -78,7 +77,6 @@ pub const CHAT_OPTIONS: &[Opt] = &[
     boolean("maximize").cat('o').desc("Maximize the chat session view."),
     boolean("reuse-window").cat('o').alias("r").desc("Force to use the last active window for the chat session."),
     boolean("new-window").cat('o').alias("n").desc("Force to open an empty window for the chat session."),
-    string("profile").cat('o').args(&["profileName"]).desc(PROFILE),
     boolean("help").alias("h").desc("Print usage."),
 ];
 
@@ -110,7 +108,6 @@ pub const OPTIONS: &[Opt] = &[
     boolean("wait").cat('o').alias("w").desc("Wait for the files to be closed before returning."),
     string("waitMarkerFilePath"),
     string("user-data-dir").cat('o').args(&["dir"]).desc("Specifies the directory that user data is kept in. Can be used to open multiple distinct instances of Code."),
-    string("profile").cat('o').args(&["profileName"]).desc(PROFILE),
     boolean("help").cat('o').alias("h").desc("Print usage."),
     string("extensions-dir").deprecates(&["extensionHomePath"]).cat('e').args(&["dir"]).desc("Set the root path for extensions."),
     string("extensions-download-dir"),
@@ -127,7 +124,7 @@ pub const OPTIONS: &[Opt] = &[
     strings("uninstall-extension").cat('e').args(&["ext-id"]).desc("Uninstalls an extension."),
     boolean("update-extensions").cat('e').desc("Update the installed extensions."),
     strings("enable-proposed-api").allow_empty().cat('e').args(&["ext-id"]).desc("Enables proposed API features for extensions. Can receive one or more extension IDs to enable individually."),
-    strings("add-mcp").cat('m').args(&["json"]).desc("Adds a Model Context Protocol server definition to the user profile. Accepts JSON input in the form '{\"name\":\"server-name\",\"command\":...}'"),
+    strings("add-mcp").cat('m').args(&["json"]).desc("Adds a Model Context Protocol server definition to user settings. Accepts JSON input in the form '{\"name\":\"server-name\",\"command\":...}'"),
     boolean("version").cat('t').alias("v").desc("Print version."),
     boolean("verbose").cat('t').global().desc("Print verbose output (implies --wait)."),
     strings("log").cat('t').args(&["level"]).global().desc("Log level to use. Default is 'info'. Allowed values are 'critical', 'error', 'warn', 'info', 'debug', 'trace', 'off'. You can also configure the log level of an extension by passing extension id and log level in the following format: '${publisher}.${name}:${logLevel}'. For example: 'vscode.csharp:trace'. Can receive one or more such entries."),
@@ -233,7 +230,6 @@ pub const OPTIONS: &[Opt] = &[
     string("vmodule"),
     strings("_urls"),
     boolean("disable-dev-shm-usage"),
-    boolean("profile-temp"),
     string("ozone-platform"),
     string("enable-tracing"),
     string("trace-startup-format"),

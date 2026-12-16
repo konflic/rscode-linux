@@ -102,7 +102,7 @@ impl Workbench {
         if scheme == "untitled" {
             return None;
         }
-        if scheme == crate::output::OUTPUT_SCHEME || scheme == crate::testing::TEST_DATA_SCHEME {
+        if scheme == crate::output::OUTPUT_SCHEME {
             return Some(Readonly::Editor);
         }
         // The interactive window's and REPL editor's lists are read-only (`isReadOnly: true`), their input is not.
@@ -156,10 +156,6 @@ impl Workbench {
         }
         let editor = self.editors.active()?;
         if editor.document().open_error == Some(crate::editor::OpenError::Loading) {
-            return Some(Readonly::Editor);
-        }
-        // callStackWidget.ts `editorOptions`: `readOnly: true`.
-        if self.call_stack_frame(editor).is_some() {
             return Some(Readonly::Editor);
         }
         // commentReply.ts `setFormBusy`: `readOnly` while an action of the reply's form runs.

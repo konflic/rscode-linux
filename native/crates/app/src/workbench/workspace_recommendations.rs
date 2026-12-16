@@ -225,7 +225,7 @@ impl Workbench {
             true => (local_folders, workspace.file.clone(), "Add extension recommendation to"),
             false => (recommended_folders, workspace.file.clone().filter(|_| workspace_recommended), "Remove extension recommendation from"),
         };
-        let mut targets: Vec<(PathBuf, &'static [&'static str])> = folders.iter().map(|(_, path)| (folder_extensions_file(path), &[][..])).collect();
+        let mut targets: Vec<(PathBuf, &'static [&'static str])> = folders.iter().map(|(_, path)| (config::service::folder_config_dir(path).join("extensions.json"), &[][..])).collect();
         targets.extend(workspace_file.map(|file| (file, &["extensions"][..])));
         if targets.is_empty() {
             return;
@@ -281,13 +281,6 @@ impl Workbench {
         self.cursor_position_changed(Cursor { moved: true, source: "api", reveal: Reveal::Nothing }, cx);
         cx.notify();
     }
-}
-
-/// The folder's extensions.json whose `recommendations` count (`.rscode/` wins per key), else where a new one goes.
-fn folder_extensions_file(folder: &Path) -> PathBuf {
-    let has_recommendations = |file: &PathBuf| recommendations::read_json(file).is_some_and(|value| value.get("recommendations").is_some());
-    let mut files = config::service::FOLDER_CONFIG_DIRS.iter().rev().map(|dir| folder.join(dir).join("extensions.json"));
-    files.find(has_recommendations).unwrap_or_else(|| config::service::folder_config_dir(folder).join("extensions.json"))
 }
 
 /// `addOrRemoveWorkspaceFolderRecommendation` and `addOrRemoveWorkspaceRecommendation` (`prefix` `extensions`):

@@ -440,11 +440,14 @@ impl Workbench {
 
     /// The frosted glass filling its parent, with `radius` corners.
     pub(super) fn frosted_glass_fill(&self, surface: &str, radius: f32) -> impl IntoElement {
-        let mut color = self.color(surface);
         let glass = self.frosted_glass_enabled();
-        if glass {
+        let color = if glass {
+            let mut color = self.color(surface);
             color.a *= self.frosted_glass_opacity();
-        }
+            color
+        } else {
+            self.theme.opaque_on_workbench(surface).unwrap_or_else(|| self.color(surface))
+        };
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
@@ -463,7 +466,7 @@ impl Workbench {
     /// (`workbench.reduceTransparency` on, or the macOS setting frostedGlass.css's `prefers-reduced-transparency`
     /// reads whatever the setting says) and no high contrast theme.
     pub(super) fn frosted_glass_enabled(&self) -> bool {
-        self.setting("workbench.modernUIFrostedGlass") != false
+        self.setting("workbench.modernUIFrostedGlass") == true
             && self.setting("workbench.reduceTransparency") != "on"
             && !system_reduces_transparency()
             && !self.theme.kind.is_high_contrast()

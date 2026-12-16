@@ -287,16 +287,16 @@ impl Workbench {
     /// center, on text it goes to the clicked span's start, elsewhere on the line to the line's start.
     fn click_sticky_line(&mut self, end_line: usize, position: Option<Position>, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.modifiers();
-        // `_createClickLinkGesture` `onExecute`: Cmd+click on text goes to the definition of the projected span (Alt
-        // opens it to the side); with several candidates the clicked line is revealed first.
-        if modifiers.platform && !modifiers.control && event.standard_click() {
+        // Use the same trigger and side-by-side gesture as the editor below the sticky line.
+        let (trigger, side_by_side) = self.link_modifiers(modifiers);
+        if trigger && event.standard_click() {
             let (Some(position), Some((line, columns))) = (position, self.sticky_scroll.projected_span.clone()) else { return };
             if self.sticky_scroll.candidate_definitions > 1 {
                 let start = Position::new(position.line, 0);
                 self.reveal_from_sticky(start, Reveal::Position(start), window, cx);
             }
             window.focus(&self.editor_focus, cx);
-            self.go_to_definition_with_location(Position::new(line - 1, columns.start)..Position::new(line - 1, columns.end), modifiers.alt, window, cx);
+            self.go_to_definition_with_location(Position::new(line - 1, columns.start)..Position::new(line - 1, columns.end), side_by_side, window, cx);
             return;
         }
         if modifiers.control || modifiers.alt || modifiers.platform || !event.standard_click() {
@@ -495,19 +495,19 @@ mod tests {
         assert!(!renders_as_plain_text(text, &(0..1)), "a tab renders as &nbsp;");
     }
 
-    /// stickyScrollController.ts `onMouseMoveOrRelevantKeyDown`: with Cmd over a sticky span that has definitions the
-    /// span is underlined, asked at its second character; releasing Cmd or a span without definitions removes it.
+    /// stickyScrollController.ts `onMouseMoveOrRelevantKeyDown`: with Ctrl over a sticky span that has definitions the
+    /// span is underlined, asked at its second character; releasing Ctrl or a span without definitions removes it.
     #[gpui::test]
-    fn cmd_over_a_sticky_span_with_definitions_underlines_it(cx: &mut gpui::TestAppContext) {
+    fn ctrl_over_a_sticky_span_with_definitions_underlines_it(cx: &mut gpui::TestAppContext) {
         use crate::workbench::goto_symbol::tests::{answer, link, open};
         let (workbench, cx, receiver, dir) = open(cx, "sticky-link", "function foo() {\n  return 1;\n}\n");
-        let cmd = gpui::Modifiers { platform: true, ..Default::default() };
+        let ctrl = gpui::Modifiers::control();
         let underlined = |cx: &mut gpui::VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.sticky_link_styles(workbench.editors.active().unwrap(), 1, 4).iter().map(|(range, _)| range.clone()).collect::<Vec<_>>());
 
         workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 9..12)), gpui::Modifiers::default(), cx));
         cx.run_until_parked();
-        assert!(receiver.try_iter().all(|message| message.method != "$provideDefinition"), "no lookup without Cmd");
-        workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 9..12)), cmd, cx));
+        assert!(receiver.try_iter().all(|message| message.method != "$provideDefinition"), "no lookup without Ctrl");
+        workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 9..12)), ctrl, cx));
         cx.run_until_parked();
         let asked: Vec<_> = receiver.try_iter().filter(|message| message.method == "$provideDefinition").collect();
         assert_eq!(asked[0].args[2], serde_json::json!({ "lineNumber": 1, "column": 11 }));
@@ -518,8 +518,8 @@ mod tests {
         assert_eq!(underlined(cx), [9..12]);
 
         workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 9..12)), gpui::Modifiers::default(), cx));
-        assert!(underlined(cx).is_empty(), "releasing Cmd removes the underline");
-        workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 0..8)), cmd, cx));
+        assert!(underlined(cx).is_empty(), "releasing Ctrl removes the underline");
+        workbench.update(cx, |workbench, cx| workbench.sticky_link_moved(Some((1, 0..8)), ctrl, cx));
         cx.run_until_parked();
         answer(&receiver, "$provideDefinition", serde_json::json!([]), cx);
         workbench.read_with(cx, |workbench, _| assert!(workbench.sticky_link_styles(workbench.editors.active().unwrap(), 1, 4).is_empty()));

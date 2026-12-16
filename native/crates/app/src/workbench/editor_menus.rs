@@ -185,8 +185,7 @@ impl Workbench {
         self.show_context_menu(MenuId::EditorContext, &context, point_anchor(anchor), vec![uri], window, cx);
     }
 
-    /// editorLineNumberMenu.ts `doShow`: the testing group of the line's test glyph (testingDecorations.ts's
-    /// gutter actions generator, `1_testing`), then `MenuId.EditorLineNumberContext` with `editorLineNumber` and the
+    /// The debug actions, then `MenuId.EditorLineNumberContext` with `editorLineNumber` and the
     /// `{ lineNumber, uri }` argument. On the line numbers, a line no selection touches is selected first.
     pub(super) fn show_line_number_context_menu(&mut self, line: usize, pointer: Point<Pixels>, on_line_numbers: bool, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.editors.active_mut().expect("the gutter is clickable only with an editor open");
@@ -202,8 +201,7 @@ impl Workbench {
         let mut context = self.key_context(window);
         context.insert("editorLineNumber".into(), json!(line + 1));
         let arg = json!({ "lineNumber": line + 1, "uri": document_uri(editor) });
-        // editorLineNumberMenu.ts `doShow`: the generators' groups sorted by name (`1_testing`, `2_debug`), then the menu.
-        let groups = [self.test_gutter_actions(line as u32 + 1, window), self.debug_gutter_actions(line as u32 + 1), crate::menus::menu_actions(&self.menus, MenuId::EditorLineNumberContext, &context)];
+        let groups = [self.debug_gutter_actions(line as u32 + 1), crate::menus::menu_actions(&self.menus, MenuId::EditorLineNumberContext, &context)];
         let mut actions = Vec::new();
         for group in groups.into_iter().filter(|group| !group.is_empty()) {
             if !actions.is_empty() {

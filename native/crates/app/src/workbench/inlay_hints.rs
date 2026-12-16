@@ -19,7 +19,6 @@ use crate::languages::Languages;
 use crate::theme::Theme;
 use crate::language_feature_debounce::FeatureDebounce;
 use crate::language_features::Candidate;
-use crate::workbench::editor_options::MULTI_CURSOR_MODIFIER;
 
 const REGISTER: &str = "$registerInlayHintsProvider";
 /// `_updateHintsDecorators`: after an edit the hints before the cursor keep their lengths this long at least.
@@ -181,7 +180,7 @@ impl Workbench {
             self.render_inlay_hints(items);
             self.schedule_inlay_hints(Duration::ZERO, cx);
             cx.notify();
-        } else if self.inlay_hints.active_part.is_some() && self.link_modifier(was) != self.link_modifier(modifiers) {
+        } else if self.inlay_hints.active_part.is_some() && self.link_modifiers(was).0 != self.link_modifiers(modifiers).0 {
             cx.notify();
         }
     }
@@ -461,7 +460,7 @@ impl Workbench {
         let has_edits = hint["textEdits"].as_array().is_some_and(|edits| !edits.is_empty());
         let radius = (layout.font_size / 4.).floor();
         let side_padding = radius.max(1.);
-        let link_modifier = self.link_modifier(self.inlay_hints.modifiers);
+        let link_modifier = self.link_modifiers(self.inlay_hints.modifiers).0;
         let content_height = layout.font_size * 1.164;
         let height = content_height + if layout.padding { 2. } else { 0. };
         let mut row = div().absolute().left(px(left)).top(px(((line_height - height) / 2.).round())).h(px(height)).flex().items_center().whitespace_nowrap();
@@ -577,7 +576,7 @@ impl Workbench {
             .detach();
             return;
         }
-        if !self.link_modifier(event.modifiers) {
+        if !self.link_modifiers(event.modifiers).0 {
             return;
         }
         let label_part = label_part(&item.hint, part);
@@ -616,14 +615,6 @@ impl Workbench {
         let change = editor.execute_edits(replaces, None, crate::editor::EditReason::Unknown("inlayHint.default"));
         self.model_content_changed(change, Cursor { moved: true, source: "api", reveal: Reveal::All }, cx);
         self.schedule_inlay_hints(Duration::ZERO, cx);
-    }
-
-    /// clickLinkGesture.ts `hasTriggerModifier`: Cmd, or Alt when `editor.multiCursorModifier` is `ctrlCmd`.
-    fn link_modifier(&self, modifiers: Modifiers) -> bool {
-        match self.active_editor_option(&MULTI_CURSOR_MODIFIER) == "ctrlCmd" {
-            true => modifiers.alt,
-            false => modifiers.platform,
-        }
     }
 
     /// `_executeInlayHintProvider`: every provider's hints in a range of a model, by position.

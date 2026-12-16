@@ -51,7 +51,6 @@ impl Scope {
 
 /// `APPLICATION_SCOPES`, `WORKSPACE_SCOPES` and `FOLDER_SCOPES` of workbench/services/configuration/common/configuration.ts.
 pub const APPLICATION_SCOPES: [Scope; 2] = [Scope::Application, Scope::ApplicationMachine];
-pub const PROFILE_SCOPES: [Scope; 5] = [Scope::Machine, Scope::Window, Scope::Resource, Scope::LanguageOverridable, Scope::MachineOverridable];
 pub const WORKSPACE_SCOPES: [Scope; 4] = [Scope::Window, Scope::Resource, Scope::LanguageOverridable, Scope::MachineOverridable];
 pub const FOLDER_SCOPES: [Scope; 3] = [Scope::Resource, Scope::LanguageOverridable, Scope::MachineOverridable];
 
@@ -153,11 +152,16 @@ impl Registry {
             unreachable!("port-settings.json holds an object")
         };
         settings.extend(port);
+        if cfg!(target_os = "linux") {
+            settings.get_mut("workbench.modernUIFrostedGlass").expect("core setting")["default"] = json!(false);
+        }
         if cfg!(windows) {
             settings.extend(windows_settings());
         }
         if !cfg!(target_os = "macos") {
             settings.extend(windows_and_linux_settings());
+            settings.remove("terminal.integrated.macOptionIsMeta");
+            settings.remove("terminal.integrated.macOptionClickForcesSelection");
         }
         for (key, schema) in settings {
             if schema["included"] == false {
@@ -655,6 +659,14 @@ fn default_for_type(type_: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_terminal_settings_omit_mac_option_overrides() {
+        let registry = Registry::with_extensions(&[]);
+        assert!(registry.property("terminal.integrated.macOptionIsMeta").is_none());
+        assert!(registry.property("terminal.integrated.macOptionClickForcesSelection").is_none());
+        assert!(registry.property("terminal.integrated.altClickMovesCursor").is_some());
+    }
 
     #[test]
     fn privacy_defaults_disable_telemetry_and_automatic_network_checks() {

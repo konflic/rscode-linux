@@ -13,12 +13,11 @@ use crate::editor::{OpenEditor, PeekOwner, Position, Selection, TextDocument, Ve
 pub(super) const ARROW_HEIGHT: f32 = 6.;
 pub(super) const UI_FONT: &str = ".SystemUIFont";
 
-/// The peeks that can be open: the references peek, the call or type hierarchy peek and the test results peek.
+/// The peeks that can be open: the references peek and the call or type hierarchy peek.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum PeekKind {
     References,
     Hierarchy,
-    Testing,
 }
 
 /// zoneWidget.ts `_resizeSash` below the zone and the split view sash between preview and tree.
@@ -53,7 +52,6 @@ impl Workbench {
         match kind {
             PeekKind::References => self.references_peek_layout(),
             PeekKind::Hierarchy => self.hierarchy_peek_layout(),
-            PeekKind::Testing => self.testing_peek.as_ref().map(|peek| &peek.layout),
         }
     }
 
@@ -61,7 +59,6 @@ impl Workbench {
         match kind {
             PeekKind::References => self.references_peek_layout_mut(),
             PeekKind::Hierarchy => self.hierarchy_peek_layout_mut(),
-            PeekKind::Testing => self.testing_peek.as_mut().map(|peek| &mut peek.layout),
         }
     }
 
@@ -128,7 +125,6 @@ impl Workbench {
         let top = editor.view_zone_top(layout.zone_id, viewport)? - editor.scroll.top;
         let width = content_left + viewport.width - viewport.vertical_scrollbar_width;
         let frame = match kind {
-            PeekKind::Testing => self.color("testing.peekBorder"),
             _ => self.color("peekView.border"),
         };
         // zoneWidget.ts `show`: the arrow is not pretty at column 1 and moves to column 2.
@@ -182,7 +178,6 @@ impl Workbench {
             .id(match kind {
                 PeekKind::References => "references-peek",
                 PeekKind::Hierarchy => "hierarchy-peek",
-                PeekKind::Testing => "testing-peek",
             })
             .absolute()
             .left_0()

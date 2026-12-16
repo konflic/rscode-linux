@@ -1,5 +1,5 @@
 //! Registry defaults of the debug keys: debugColors.ts, breakpointEditorContribution.ts,
-//! callStackEditorContribution.ts, debugEditorContribution.ts, statusbarColorProvider.ts and testing/browser/theme.ts, as `registry_default` columns: dark, light,
+//! callStackEditorContribution.ts, debugEditorContribution.ts, statusbarColorProvider.ts, as `registry_default` columns: dark, light,
 //! high contrast, high contrast light.
 
 use super::ColorValue::{self, *};
@@ -42,55 +42,10 @@ pub(super) fn debug_default(key: &str) -> Option<[ColorValue; 4]> {
             [DEBUGGING, DEBUGGING, DEBUGGING, DEBUGGING]
         }
         "statusBar.debuggingForeground" => [Key("statusBar.foreground"), Key("statusBar.foreground"), Key("statusBar.foreground"), Hex("#FFFFFF")],
-        "testing.iconFailed" | "testing.iconErrored" => [Key("list.errorForeground"), Key("list.errorForeground"), Key("list.errorForeground"), Key("list.errorForeground")],
-        // testing/browser/theme.ts: the gutter and minimap of codeCoverageDecorations.ts.
-        "testing.coveredGutterBackground" | "testing.coveredMinimapBackground" => {
-            const COVERED: ColorValue = Transparent(&Key("diffEditor.insertedTextBackground"), 0.6);
-            [COVERED, COVERED, Key("charts.green"), Key("charts.green")]
-        }
-        "testing.uncoveredGutterBackground" | "testing.uncoveredMinimapBackground" => {
-            const UNCOVERED: ColorValue = Transparent(&Key("diffEditor.removedTextBackground"), 1.5);
-            [UNCOVERED, UNCOVERED, Key("charts.red"), Key("charts.red")]
-        }
-        "testing.coveredBackground" => [Key("diffEditor.insertedTextBackground"), Key("diffEditor.insertedTextBackground"), ColorValue::None, ColorValue::None],
-        "testing.coveredBorder" => {
-            const BORDER: ColorValue = Transparent(&Key("testing.coveredBackground"), 0.75);
-            [BORDER, BORDER, Key("contrastBorder"), Key("contrastBorder")]
-        }
-        "testing.uncoveredBackground" => [Key("diffEditor.removedTextBackground"), Key("diffEditor.removedTextBackground"), ColorValue::None, ColorValue::None],
-        "testing.uncoveredBorder" => {
-            const BORDER: ColorValue = Transparent(&Key("testing.uncoveredBackground"), 0.75);
-            [BORDER, BORDER, Key("contrastBorder"), Key("contrastBorder")]
-        }
-        "testing.uncoveredBranchBackground" => {
-            const BRANCH: ColorValue = Opaque(&Transparent(&Key("diffEditor.removedTextBackground"), 2.), &Key("editor.background"));
-            [BRANCH, BRANCH, ColorValue::None, ColorValue::None]
-        }
-        "testing.coverCountBadgeBackground" => [Key("badge.background"), Key("badge.background"), Key("badge.background"), Key("badge.background")],
-        "testing.coverCountBadgeForeground" => [Key("badge.foreground"), Key("badge.foreground"), Key("badge.foreground"), Key("badge.foreground")],
-        "testing.iconPassed" | "testing.runAction" => [Hex("#73c991"), Hex("#73c991"), Hex("#73c991"), Hex("#007100")],
-        "testing.iconQueued" => [Key("list.warningForeground"), Key("list.warningForeground"), Key("list.warningForeground"), Key("list.warningForeground")],
-        "testing.iconUnset" | "testing.iconSkipped" => [Hex("#848484"), Hex("#848484"), Hex("#848484"), Hex("#848484")],
-        "testing.peekBorder" => [Key("editorError.foreground"), Key("editorError.foreground"), Key("contrastBorder"), Key("contrastBorder")],
-        "testing.peekHeaderBackground" => {
-            const HEADER: ColorValue = Transparent(&Key("editorError.foreground"), 0.1);
-            [HEADER, HEADER, ColorValue::None, ColorValue::None]
-        }
-        "testing.iconFailed.retired" => retired(&Key("testing.iconFailed")),
-        "testing.iconErrored.retired" => retired(&Key("testing.iconErrored")),
-        "testing.iconPassed.retired" => retired(&Key("testing.iconPassed")),
-        "testing.iconQueued.retired" => retired(&Key("testing.iconQueued")),
-        "testing.iconUnset.retired" => retired(&Key("testing.iconUnset")),
-        "testing.iconSkipped.retired" => retired(&Key("testing.iconSkipped")),
         "debugExceptionWidget.border" => [Hex("#a31515"), Hex("#a31515"), Hex("#a31515"), Hex("#a31515")],
         "debugExceptionWidget.background" => [Hex("#420b0d"), Hex("#f1dfde"), Hex("#420b0d"), Hex("#f1dfde")],
         "list.errorForeground" => [Hex("#F88070"), Hex("#B01011"), ColorValue::None, ColorValue::None],
         "list.warningForeground" => [Hex("#CCA700"), Hex("#855F00"), ColorValue::None, ColorValue::None],
         _ => return Option::None,
     })
-}
-
-/// testing/browser/theme.ts `testStatesToRetiredIconColors`: `transparent(color, 0.7)`.
-fn retired(color: &'static ColorValue) -> [ColorValue; 4] {
-    [Transparent(color, 0.7), Transparent(color, 0.7), Transparent(color, 0.7), Transparent(color, 0.7)]
 }

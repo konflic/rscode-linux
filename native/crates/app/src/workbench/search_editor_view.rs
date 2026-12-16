@@ -147,7 +147,6 @@ impl Workbench {
             None if editor.document().scheme == super::terminal_editor::TERMINAL_EDITOR_SCHEME => self.terminal_editor_name(&editor.document().path),
             None if editor.document().scheme == super::modal_editor_group::PREFERENCES_EDITOR_SCHEME => match editor.document().path.to_str() {
                 Some(super::modal_editor_group::SETTINGS_EDITOR_PATH) => "Settings".into(),
-                Some(super::modal_editor_group::PROFILES_EDITOR_PATH) => "Profiles".into(),
                 Some(super::modal_editor_group::WORKSPACE_TRUST_EDITOR_PATH) => "Workspace Trust".into(),
                 _ => "Keyboard Shortcuts".into(),
             },

@@ -17,7 +17,6 @@ use crate::editor::unicode_highlighter::{CodePointHighlighter, HighlightReason, 
 use crate::editor::{OpenEditor, Position, utf16_column, column_x};
 use crate::language_features::Candidate;
 use crate::markers::{ERROR, INFO, Marker, WARNING};
-use crate::workbench::editor_options::MULTI_CURSOR_MODIFIER;
 
 #[derive(Default)]
 pub(super) struct ContentHover {
@@ -286,10 +285,7 @@ impl Workbench {
             "on" => true,
             "off" => false,
             // isTriggerModifierPressed: the modifier `editor.multiCursorModifier` leaves free.
-            _ => match self.editor_option(editor, &MULTI_CURSOR_MODIFIER) == "alt" {
-                true => mouse.modifiers.platform,
-                false => mouse.modifiers.alt,
-            },
+            _ => self.link_modifiers(mouse.modifiers).0,
         };
         if show {
             let anchor = match mouse.target {
@@ -940,7 +936,6 @@ impl Workbench {
                 parts.extend(self.keybinding_mark_hover_parts(editor, anchor));
                 parts.extend(self.text_decoration_hover_parts(editor, anchor));
                 parts.extend(self.debug_inline_value_hover_parts(editor, anchor));
-                parts.extend(self.coverage_hover_parts(editor, anchor));
                 parts.extend(self.inline_completions_hover_parts(editor, anchor));
                 parts
             }

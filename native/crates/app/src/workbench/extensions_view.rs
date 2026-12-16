@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::Context as _;
 use exthost::extension_management::{Job, UserExtensions, add_user_extensions};
 use exthost::stores::{ExtensionInfo, GalleryExtension, QueryOptions};
 use exthost::scan::ScannedExtension;
@@ -305,9 +304,9 @@ pub struct ExtensionsViewlet {
     pub selected: Option<(usize, usize)>,
     pub(super) search_task: Option<Task<()>>,
     pub(super) update_check: Option<Task<()>>,
-    /// extensionsWatcher.ts: the folder of the profile's `extensions.json`, and the read 100 ms after its last change.
-    pub(super) profile_watcher: Option<files::watcher::Watcher>,
-    pub(super) profile_change: Option<Task<()>>,
+    /// extensionsWatcher.ts: the folder of the user's `extensions.json`, and the read 100 ms after its last change.
+    pub(super) index_watcher: Option<files::watcher::Watcher>,
+    pub(super) index_change: Option<Task<()>>,
     /// The gallery queries sent for any view, counted across rebuilds of the views.
     pub(super) requests: usize,
     /// The extension a manage menu was opened on, whose Install asks the store of that row: id and store.
@@ -337,8 +336,8 @@ impl ExtensionsViewlet {
             selected: None,
             search_task: None,
             update_check: None,
-            profile_watcher: None,
-            profile_change: None,
+            index_watcher: None,
+            index_change: None,
             requests: 0,
             menu_store: None,
         }
@@ -422,35 +421,6 @@ impl Workbench {
         }
         viewlet.installed = installed;
         scanned
-    }
-
-    /// extensionsWorkbenchService.ts `toggleApplyExtensionToAllProfiles`: the extension and its pack members, except
-    /// language packs and built-ins, change scope with it.
-    fn toggle_apply_extension_to_all_profiles(&mut self, id: &str) -> anyhow::Result<()> {
-        let local = self.local_extensions();
-        let Some(extension) = local.iter().find(|extension| extension.identifier().id.eq_ignore_ascii_case(id)) else { return Ok(()) };
-        let mut ids = vec![extension.identifier().id];
-        let mut index = 0;
-        // `getAllPackedExtensions`: the pack members, theirs, and so on.
-        while index < ids.len() {
-            let packed = local.iter().find(|extension| extension.identifier().id.eq_ignore_ascii_case(&ids[index])).and_then(|extension| extension.local.as_ref());
-            for member in packed.map(|scanned| crate::cli_process::string_list(&scanned.description["extensionPack"])).unwrap_or_default() {
-                if !ids.iter().any(|id| id.eq_ignore_ascii_case(&member)) {
-                    ids.push(member);
-                }
-            }
-            index += 1;
-        }
-        let user = self.extensions_viewlet.user.as_ref().context("The user extensions are not read.")?;
-        for id in &ids {
-            let Some(extension) = local.iter().find(|extension| extension.identifier().id.eq_ignore_ascii_case(id)) else { continue };
-            if extension.local.is_none() || extension.is_language_pack() || extension.is_builtin() {
-                continue;
-            }
-            user.toggle_application_scope(id)?;
-        }
-        self.rescan_installed_extensions();
-        Ok(())
     }
 
     /// The `Extension`s of the installed list (`extensionsWorkbenchService.local`) with their enablement and runtime state.
@@ -759,13 +729,6 @@ impl Workbench {
         self.commands.register("workbench.extensions.action.configureKeybindings", |workbench, args, window, cx| {
             let id = args.first().and_then(Value::as_str).unwrap_or_default();
             workbench.execute_command("workbench.action.openGlobalKeybindings", vec![json!(format!("@ext:{id}"))], window, cx)
-        });
-        self.commands.register("workbench.extensions.action.toggleApplyToAllProfiles", |workbench, args, _, _| {
-            let id = args.first().and_then(Value::as_str).unwrap_or_default();
-            match workbench.toggle_apply_extension_to_all_profiles(id) {
-                Ok(()) => Outcome::done(),
-                Err(error) => Outcome::error(format!("{error:#}")),
-            }
         });
         let theme_actions = [
             ("workbench.extensions.action.setColorTheme", ThemeType::Color),

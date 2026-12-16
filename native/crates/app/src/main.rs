@@ -89,7 +89,6 @@ mod power;
 mod ps;
 mod product;
 mod update;
-mod profile_template;
 mod timer;
 mod walkthroughs;
 mod policy;
@@ -117,18 +116,16 @@ mod symbol_icons;
 mod syntax;
 mod tasks;
 mod terminal;
-mod testing;
-mod testing_coverage;
 mod tf_idf;
 mod theme;
 mod timeline;
 mod trusted_domains;
 mod undo_redo;
 mod untitled;
+mod user_paths;
 mod variables;
 mod webview;
 use config::uri;
-mod user_data_profile;
 mod windows_state;
 mod workbench;
 mod workspace_trust;
@@ -162,7 +159,7 @@ fn main() -> anyhow::Result<()> {
     let flag_value = |flag: &str| args.iter().position(|arg| arg == flag).and_then(|i| args.get(i + 1)).cloned();
     let user_data = match flag_value("--user-data-dir") {
         Some(dir) => PathBuf::from(dir),
-        None => default_user_data()?,
+        None => user_paths::initialize(&home_dir().context("HOME is not set")?)?,
     };
     std::fs::create_dir_all(&user_data).with_context(|| format!("creating {}", user_data.display()))?;
     workbench::command_line::USER_DATA.set(user_data.clone()).expect("set once");
@@ -232,7 +229,6 @@ fn main() -> anyhow::Result<()> {
     perf::mark("code/willLoadExtensions");
     let builtins = scan_system_extensions(&app_root)?;
     perf::mark("code/didScanExtensions");
-    // Artur: user extensions live in ~/.rscode/extensions, the default user data dir's extensions folder.
     let extensions_folder = flag_value("--extensions-dir").map_or_else(|| user_data.join("extensions"), PathBuf::from);
     configure_unc_access(&user_data, &extensions_folder);
     // code/electron-main/main.ts `initServices` makes the extensions folder; the extensions watcher watches it.
@@ -244,13 +240,12 @@ fn main() -> anyhow::Result<()> {
         true => Arc::new(Mutex::new(storage::Storage::in_memory())),
         false => Arc::new(Mutex::new(open_shared_storage(flag_value("--shared-data-dir").map(PathBuf::from))?)),
     };
-    let cli_profile = CliProfile::from_args(&args, std::env::var("VSCODE_CLI").is_ok_and(|cli| cli == "1"));
-    // app.ts: a start with a forced profile opens only its new empty window.
-    let restores = !(development.is_some() || cli_profile.is_forced() || screenshot.is_some() || export_default_keybindings.is_some() || open_url.is_some());
+    let cli_session = CliSession::from_args(&args, std::env::var("VSCODE_CLI").is_ok_and(|cli| cli == "1"));
+    let restores = !(development.is_some() || screenshot.is_some() || export_default_keybindings.is_some() || open_url.is_some());
     // Read once: a change of argv.json needs a restart, as upstream.
     let window_args = [args.as_slice(), &exthost::proposed_api::argv_json_arguments(&output::log_levels::argv_file(&home))].concat();
     let app = AppState { args: window_args, runtime, user_data, app_root, builtins, user_extensions_folder: extensions_folder, shared_storage };
-    let startup = WindowRequest { workspace, files, development, host_debug: ExtensionHostDebug::from_args(&args), open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, profile: cli_profile, ..WindowRequest::default() };
+    let startup = WindowRequest { workspace, files, development, host_debug: ExtensionHostDebug::from_args(&args), open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, cli_session, ..WindowRequest::default() };
     let application = gpui::Application::with_platform(gpui_platform_linux::current_platform(false));
     // A click on the Dock icon without a window opens an empty one, as `app.on('activate')` does in app.ts.
     application.on_reopen(|cx| {
@@ -288,7 +283,6 @@ fn main() -> anyhow::Result<()> {
             }
         })
         .detach();
-        cx.set_global(user_data_profile::UserDataProfilesService::load(&app.user_data, &app.user_extensions_folder));
         cx.set_global(app);
         for window in restored {
             open_window_or_log(restored_request(window), cx);
@@ -348,35 +342,26 @@ pub(crate) struct WindowRequest {
     pub backup_folder: Option<PathBuf>,
     /// The size, place and mode of a restored window.
     pub ui: Option<windows_state::UiState>,
-    pub profile: CliProfile,
+    pub cli_session: CliSession,
     /// windowsMainService.ts `noRecentEntry`: the window's folder and files stay out of the recently opened.
     pub no_recent_entry: bool,
 }
 
-/// `--profile <name>` and `--profile-temp`: windowsMainService.ts `forceProfile` and `forceTempProfile`, given only
-/// to the windows a command line opens, never to the ones opened later from the menu. With what the window's
-/// `config` tells unattendedRestartScheduler.ts `getWindowBlockers` of that command line.
+/// Command line state retained across reloads for unattended restart checks.
 #[derive(Default, Clone)]
-pub(crate) struct CliProfile {
-    pub name: Option<String>,
-    pub temp: bool,
+pub(crate) struct CliSession {
     /// `hasSessionArguments(window.config)`.
     pub session_arguments: bool,
     /// `isLaunchedFromCli(window.config.userEnv)`.
     pub launched_from_cli: bool,
 }
 
-impl CliProfile {
+impl CliSession {
     /// `args` with the program first, as `std::env::args`.
-    pub fn from_args(args: &[String], launched_from_cli: bool) -> CliProfile {
-        let name = args.iter().position(|arg| arg == "--profile").and_then(|i| args.get(i + 1)).cloned();
+    pub fn from_args(args: &[String], launched_from_cli: bool) -> CliSession {
         let parsed = argv::parse_and_validate(args.get(1..).unwrap_or_default()).map(|(parsed, _)| parsed).unwrap_or_default();
         let session_arguments = workbench::unattended_restart::SESSION_ARGUMENTS.iter().any(|id| parsed.flag(id));
-        CliProfile { name, temp: args.iter().any(|arg| arg == "--profile-temp"), session_arguments, launched_from_cli }
-    }
-
-    pub fn is_forced(&self) -> bool {
-        self.name.is_some() || self.temp
+        CliSession { session_arguments, launched_from_cli }
     }
 }
 
@@ -390,16 +375,12 @@ pub(crate) fn open_window_or_log(request: WindowRequest, cx: &mut App) {
 /// windowsMainService.ts `openInBrowserWindow`: a window with its own settings, storage, trust, extension host and
 /// workbench, as each reference window has.
 pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Result<gpui::WindowHandle<Workbench>> {
-    let WindowRequest { workspace, files, development, host_debug, open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, backup_folder, ui, profile: cli_profile, no_recent_entry } = request;
+    let WindowRequest { workspace, files, development, host_debug, open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, backup_folder, ui, cli_session, no_recent_entry } = request;
     let app = cx.global::<AppState>();
     let (args, runtime, user_data, app_root, builtins, shared_storage) = (app.args.clone(), app.runtime, app.user_data.clone(), app.app_root.clone(), app.builtins.clone(), app.shared_storage.clone());
     let flag_value = |flag: &str| args.iter().position(|arg| arg == flag).and_then(|i| args.get(i + 1)).cloned();
     let user_extensions_folder = app.user_extensions_folder.clone();
-    let (profile, default_profile, profiles_home) = cx.update_global(|service: &mut user_data_profile::UserDataProfilesService, _| {
-        let profile = service.resolve(workspace.as_ref(), cli_profile.name.as_deref(), cli_profile.temp, development.is_some());
-        (profile, service.profiles.default_profile().clone(), service.profiles.profiles_home.clone())
-    });
-    let user_extensions = UserExtensions { extensions_file: profile.current.extensions_resource.clone(), profiles_home: Some(profiles_home), ..UserExtensions::new(user_extensions_folder, &VERSION) };
+    let user_extensions = UserExtensions::new(user_extensions_folder, &VERSION);
     let mut extensions = builtins.clone();
     add_user_extensions(&mut extensions, user_extensions.scan()?);
     if let Some(development) = &development {
@@ -419,21 +400,14 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
     perf::mark("code/willInitStorage");
     let storage = match extension_tests {
         true => MainThreadStorage::in_memory(),
-        false => MainThreadStorage::open(&SessionPaths { app_root: &app_root, user_data: &user_data, workspace: workspace.as_ref() }, &profile.current.global_storage_home)?,
+        false => MainThreadStorage::open(&SessionPaths { app_root: &app_root, user_data: &user_data, workspace: workspace.as_ref() }, &user_data.join("User/globalStorage"))?,
     };
-    let application_storage = match extension_tests || profile.current.is_default {
-        true => storage.profile.clone(),
-        false => {
-            let home = &default_profile.global_storage_home;
-            std::fs::create_dir_all(home)?;
-            Arc::new(Mutex::new(storage::Storage::open(&home.join("state.vscdb"))))
-        }
-    };
+    let application_storage = storage.profile.clone();
     perf::mark("code/didInitStorage");
     // The extensions the user disabled stay out of the host and the registries (extensionEnablementService.ts).
     let developed: Vec<String> = extensions.iter().filter(|extension| extension.description["isUnderDevelopment"] == true).map(|extension| extension.id.clone()).collect();
     let installed = extensions.clone();
-    // Read before locking storage.profile: for the default profile application_storage is the same mutex.
+    // Read before locking the same global store for extension enablement.
     let bisect = workbench::extension_bisect::BisectState::read(&application_storage.lock().unwrap());
     let disabled = {
         let mut profile = storage.profile.lock().unwrap();
@@ -443,7 +417,7 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
     extensions.retain(|extension| !disabled.contains(&extension.id));
     let load_settings = |extensions: &[ScannedExtension]| {
         let described: Vec<(&str, &serde_json::Value)> = extensions.iter().map(|extension| (extension.id.as_str(), &*extension.description)).collect();
-        let mut settings = Settings::load_with_profile(Registry::with_extensions(&described), user_data.join("User"), user_data_profile::user_files(&profile.current, &default_profile), workspace.clone());
+        let mut settings = Settings::load(Registry::with_extensions(&described), user_paths::settings_home(&user_data), workspace.clone());
         settings.set_policy_values(policy::read_native_policies(&settings.registry));
         settings
     };
@@ -495,7 +469,7 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
     let file_icons = settings_file_icons(&extensions, &settings)?;
     let color_themes = theme::color_themes(&extensions)?;
     let settings = Arc::new(Mutex::new(settings));
-    let keybindings_file = profile.current.keybindings_resource.clone();
+    let keybindings_file = user_paths::settings_home(&user_data).join("keybindings.json");
 
     // Same size as the reference capture in port/tools/ref-screenshot, so pixel diffs line up.
     let mut bounds = Bounds::centered(None, size(px(1024.), px(768.)), cx);
@@ -551,7 +525,7 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
                 workbench.development = development.clone();
                 workbench.extension_host_debug = host_debug.clone();
                 workbench.proposed_api = proposed_api.clone();
-                workbench.cli_profile = cli_profile.clone();
+                workbench.cli_session = cli_session.clone();
                 workbench.load_keybindings(keybindings::default_keybindings(&extensions), keybindings_file.clone());
                 // The watchers' errors prompt on a later turn (workspace_watcher.rs `watch_errors`), after
                 // `restore_workspace_state` below.
@@ -589,10 +563,8 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
                 workbench.watch_recently_opened(window, cx);
                 workbench.watch_window_focus(window, cx);
                 workbench.watch_window_close(window, cx);
-                workbench.set_installed_extensions(builtins.clone(), user_extensions.clone_for_profile(), developed.clone(), cx);
+                workbench.set_installed_extensions(builtins.clone(), user_extensions.clone(), developed.clone(), cx);
                 workbench.start_extensions_watcher(cx);
-                workbench.set_user_data_profiles(profile, cx);
-                workbench.install_template_extensions(window, cx);
                 workbench.offer_settings_import(window, cx);
                 workbench.start_terminal_host();
                 workbench.watch_editor_focus(window, cx);
@@ -786,7 +758,7 @@ fn icon_theme_follows_workbench_icon_theme() {
 /// windowsMainService.ts `getPathsToOpen` at startup: the last session's windows open for a start without paths, and
 /// next to the command line's paths or the documents Finder hands the app with `window.restoreWindows` `preserve`.
 fn last_session_windows(user_data: &Path, cli_paths: bool, opens_documents: bool) -> Vec<windows_state::WindowState> {
-    let user_settings = Settings::load(Registry::with_extensions(&[]), user_data.join("User"), None);
+    let user_settings = Settings::load(Registry::with_extensions(&[]), user_paths::settings_home(user_data), None);
     let setting = user_settings.get_value(Some("window.restoreWindows"), &Overrides::default()).and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "all".into());
     if (cli_paths || opens_documents) && setting != "preserve" {
         return Vec::new();
@@ -868,7 +840,7 @@ fn open_shared_storage(shared_data: Option<PathBuf>) -> anyhow::Result<storage::
 
 /// app.ts "UNC Host Allowlist" from the user's settings, and main.ts `allowWindowsUNCPath` of the extensions folder.
 fn configure_unc_access(user_data: &Path, extensions_folder: &Path) {
-    let user_settings = Settings::load(Registry::with_extensions(&[]), user_data.join("User"), None);
+    let user_settings = Settings::load(Registry::with_extensions(&[]), user_paths::settings_home(user_data), None);
     let setting = |key: &str| user_settings.get_value(Some(key), &Overrides::default());
     if setting("security.restrictUNCAccess") == Some(json!(false)) {
         files::unc::disable_unc_access_restrictions();
@@ -884,7 +856,7 @@ fn configure_unc_access(user_data: &Path, extensions_folder: &Path) {
 /// terminals and tasks. Runs before the host and the UI start.
 fn apply_shell_env(force_disable: bool, user_data: &Path) -> Option<String> {
     let env: std::collections::HashMap<String, String> = std::env::vars_os().filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?))).collect();
-    let user_settings = Settings::load(Registry::with_extensions(&[]), user_data.join("User"), None);
+    let user_settings = Settings::load(Registry::with_extensions(&[]), user_paths::settings_home(user_data), None);
     let timeout = shell_env::resolution_timeout(user_settings.get_value(Some("application.shellEnvironmentResolutionTimeout"), &Overrides::default()));
     match shell_env::resolve_shell_env(&env, force_disable, timeout) {
         Some(Ok(resolved)) => {
@@ -937,36 +909,4 @@ fn a_checkout_run_scans_the_port_extensions() {
 /// `os.homedir()`: a Windows session started from Explorer has `USERPROFILE` but no `HOME`.
 pub(crate) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
-}
-
-fn default_user_data() -> anyhow::Result<PathBuf> {
-    let home = home_dir().ok_or_else(|| anyhow::anyhow!("HOME or USERPROFILE is not set"))?;
-    // Artur: all user data lives in ~/.rscode, product.json `dataFolderName`.
-    let dir = home.join(".rscode");
-    move_legacy_user_data(&home.join(".vsrustium"), &dir)?;
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
-}
-
-/// The data folder of VSRustium, the port's name before RSCode, becomes RSCode's on its first start.
-fn move_legacy_user_data(legacy: &Path, dir: &Path) -> anyhow::Result<()> {
-    if dir.exists() || !legacy.is_dir() {
-        return Ok(());
-    }
-    std::fs::rename(legacy, dir).with_context(|| format!("moving {} to {}", legacy.display(), dir.display()))
-}
-
-#[test]
-fn the_vsrustium_data_folder_moves_once_and_never_over_rscode_data() {
-    let home = std::env::temp_dir().join(format!("rscode-legacy-data-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    let (legacy, dir) = (home.join(".vsrustium"), home.join(".rscode"));
-    std::fs::create_dir_all(legacy.join("User")).unwrap();
-    std::fs::write(legacy.join("User/settings.json"), "{}").unwrap();
-    move_legacy_user_data(&legacy, &dir).unwrap();
-    assert!(dir.join("User/settings.json").is_file() && !legacy.exists());
-    std::fs::create_dir_all(&legacy).unwrap();
-    move_legacy_user_data(&legacy, &dir).unwrap();
-    assert!(legacy.is_dir() && dir.join("User/settings.json").is_file());
-    std::fs::remove_dir_all(&home).unwrap();
 }

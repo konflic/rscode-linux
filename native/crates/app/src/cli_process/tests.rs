@@ -65,7 +65,7 @@ fn install_source_alone_runs_in_the_cli_process() {
 fn signature_verification_follows_the_user_setting() {
     let fixture = Fixture::new("verify-signature");
     let settings = fixture.root.join("settings.json");
-    let verify = |settings: &std::path::Path| super::verify_signature(&super::default_profile_settings(settings));
+    let verify = |settings: &std::path::Path| super::verify_signature(&super::user_settings(settings));
     assert!(verify(&settings), "on without a settings file");
     std::fs::write(&settings, "{\n  // off for a private gallery\n  \"extensions.verifySignature\": false,\n}").unwrap();
     assert!(!verify(&settings));

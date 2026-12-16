@@ -46,7 +46,7 @@ fn focus_view_commands_open_the_explorer_pane_and_focus_it(cx: &mut TestAppConte
     }
 
     let reference: serde_json::Value = serde_json::from_str(include_str!("../../command_palette/reference-commands.json")).unwrap();
-    let built_in = ["workbench.explorer.fileView.focus", "workbench.view.search.focus", "workbench.scm.focus", "workbench.view.testing.focus", "workbench.views.extensions.installed.focus", "workbench.action.problems.focus"];
+    let built_in = ["workbench.explorer.fileView.focus", "workbench.view.search.focus", "workbench.scm.focus", "workbench.views.extensions.installed.focus", "workbench.action.problems.focus"];
     workbench.read_with(cx, |workbench, _| {
         for id in built_in {
             assert!(reference["commandPalette"].as_array().unwrap().iter().any(|item| item["id"] == id), "{id} is a reference command");
@@ -220,52 +220,6 @@ fn a_moved_collapsed_view_keeps_its_descriptor_collapsed_in_another_workspace(cx
     });
 }
 
-/// testing.contribution.ts: Testing is a `ViewPaneContainer` whose Test Explorer, shown once a controller registers,
-/// comes first (order -999), with the views extensions contribute to `test` as panes after it. A contributed view alone
-/// shows the container and merges into it, titled "Testing" as in the reference.
-#[gpui::test]
-fn testing_draws_contributed_views_as_panes_after_the_test_explorer(cx: &mut TestAppContext) {
-    let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
-    let themes = scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
-    let theme = load_theme(&[themes], "Dark Modern").unwrap();
-    let dir = std::env::temp_dir().join(format!("rscode-testing-panes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let extension_dir = dir.join("extension");
-    std::fs::create_dir_all(&extension_dir).unwrap();
-    let manifest = serde_json::json!({ "name": "test-views", "publisher": "port", "version": "0.0.1", "engines": { "vscode": "*" }, "contributes": { "views": { "test": [{ "id": "port.testView", "name": "Test Sample" }] } } });
-    std::fs::write(extension_dir.join("package.json"), manifest.to_string()).unwrap();
-    let extension = scan_extension(&extension_dir, false).unwrap();
-    let workspace = config::workspace::Workspace::folder(dir.clone());
-    let settings = Arc::new(Mutex::new(Settings::load(Registry::with_extensions(&[]), dir.join("User"), Some(workspace.clone()))));
-    let (workbench, cx) = cx.add_window_view(|_, cx| {
-        let mut workbench = Workbench::new(theme, app_root.clone(), Some(workspace), Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx);
-        workbench.set_tree_views(std::slice::from_ref(&extension), cx);
-        workbench
-    });
-    workbench.update_in(cx, |workbench, window, cx| _ = workbench.execute_command("workbench.view.testing", vec![], window, cx));
-    cx.update(|window, cx| drop(window.draw(cx)));
-    cx.run_until_parked();
-    let container = PaneContainer::Contributed(crate::workbench::view_locations::TESTING_CONTAINER);
-    workbench.read_with(cx, |workbench, _| {
-        assert_eq!(workbench.panes(container).view.as_ref().expect("laid out").ids(), ["port.testView"]);
-        assert!(workbench.activity_bar_containers().contains(&("workbench.view.testing", "Testing")), "a contributed view shows Testing");
-    });
-    assert!(cx.debug_bounds("pane-header-port.testView").is_none(), "a single view merges into the container");
-
-    workbench.update(cx, |workbench, cx| {
-        workbench.testing.controllers.insert("port".into(), crate::workbench::testing_service::Controller { label: "Port".into(), capabilities: 0 });
-        cx.notify();
-    });
-    cx.update(|window, cx| drop(window.draw(cx)));
-    workbench.read_with(cx, |workbench, _| {
-        let ids = workbench.panes(container).view.as_ref().expect("laid out").ids().to_vec();
-        assert_eq!(ids, [crate::workbench::testing_view::TESTING_VIEW, "port.testView"]);
-    });
-    assert!(cx.debug_bounds("pane-header-workbench.view.testing").is_some(), "the Test Explorer has a pane header beside another view");
-    assert!(cx.debug_bounds("pane-header-port.testView").is_some());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// viewsService.ts `registerOpenViewContainerAction`: an extension's side bar container is "View: Show <title>" in the
 /// Command Palette while one of its views is active (`viewContainer.<id>.enabled`).
 #[gpui::test]
@@ -287,9 +241,10 @@ fn an_extension_container_is_shown_from_the_command_palette(cx: &mut TestAppCont
     // set_tree_views runs twice, as after an install: the entry is not doubled.
     assert_eq!(labels.iter().filter(|label| *label == "View: Show Port Panes").count(), 1, "{labels:?}");
     // viewsService.ts `registerFocusViewAction`, categorized by the view's container.
-    for label in ["Port Panes: Focus on First View", "Port Panel: Focus on Panel First View", "Testing: Focus on Test Sample View"] {
+    for label in ["Port Panes: Focus on First View", "Port Panel: Focus on Panel First View"] {
         assert_eq!(labels.iter().filter(|shown| *shown == label).count(), 1, "{label}: {labels:?}");
     }
+    assert!(!labels.iter().any(|label| label.contains("Test Sample") || label == "View: Show Testing"));
 
     // views.ts `registerViewContainer` gives the container an open command, so its item menu opens with Configure Keybinding.
     workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.action.closeQuickOpen", Vec::new(), window, cx)));
@@ -542,7 +497,7 @@ fn a_part_without_its_default_opens_its_first_container_and_hides_when_none_is_l
 fn a_side_bar_left_empty_by_a_removed_container_shows_extensions_again(cx: &mut TestAppContext) {
     let (workbench, cx, _) = removable_containers(cx);
     workbench.update_in(cx, |workbench, window, cx| {
-        for container in ["workbench.view.explorer", "workbench.view.search", "workbench.view.scm", "workbench.view.debug", crate::workbench::view_locations::TESTING_CONTAINER, crate::workbench::extensions_view::VIEWLET_ID] {
+        for container in ["workbench.view.explorer", "workbench.view.search", "workbench.view.scm", "workbench.view.debug", crate::workbench::extensions_view::VIEWLET_ID] {
             workbench.move_view_container(container, Part::Panel, window, cx);
         }
     });

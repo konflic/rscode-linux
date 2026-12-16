@@ -1,12 +1,10 @@
 //! Workspace extension recommendations: workspaceExtensionsConfig.ts reads `extensions.json` of each folder and the
 //! workspace file's `extensions` key, workspaceRecommendations.ts validates the ids, and
 //! extensionIgnoredRecommendationsService.ts drops the unwanted and globally ignored ones.
-//! Port decision: a folder's `extensions.json` is read from `.vscode/` and `.rscode/`, `.rscode/` winning per key.
 
 use std::path::Path;
 
 use config::json::{self, ParseOptions};
-use config::service::FOLDER_CONFIG_DIRS;
 use serde_json::Value;
 
 /// extensionIgnoredRecommendationsService.ts `ignoredRecommendationsStorageKey` (profile storage).
@@ -21,20 +19,8 @@ pub struct ExtensionsConfig {
     pub unwanted_recommendations: Option<Vec<String>>,
 }
 
-/// `resolveWorkspaceFolderExtensionConfig`: `<folder>/.vscode/extensions.json`, then `.rscode/extensions.json` per key.
 pub fn read_folder_config(folder: &Path) -> ExtensionsConfig {
-    let mut config = ExtensionsConfig::default();
-    for dir in FOLDER_CONFIG_DIRS {
-        let Some(value) = read_json(&folder.join(dir).join("extensions.json")) else { continue };
-        let read = config_from(&value);
-        if read.recommendations.is_some() {
-            config.recommendations = read.recommendations;
-        }
-        if read.unwanted_recommendations.is_some() {
-            config.unwanted_recommendations = read.unwanted_recommendations;
-        }
-    }
-    config
+    read_json(&config::service::folder_config_dir(folder).join("extensions.json")).as_ref().map(config_from).unwrap_or_default()
 }
 
 /// `resolveWorkspaceExtensionConfig`: the `.code-workspace` file's `extensions` object.

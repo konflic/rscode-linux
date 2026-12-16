@@ -433,30 +433,6 @@ fn the_source_control_and_extensions_items_badge_their_counts(cx: &mut TestAppCo
     assert!(badges("workbench.view.extensions", window_cx).contains(&Badge::Number(1)));
 }
 
-/// testingExplorerView.ts `renderActivityBadge`: the Testing item spins while a run is live, then counts the newest
-/// result's failed tests.
-#[gpui::test]
-fn the_testing_item_spins_during_a_run_then_counts_failures(cx: &mut TestAppContext) {
-    use super::super::activity::Badge;
-    use crate::testing::{ResultState, TestResult};
-    use serde_json::json;
-    let (workbench, window_cx) = open(None, &stores(), cx);
-    let badges = |cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.container_badges("workbench.view.testing"));
-    assert!(badges(window_cx).is_empty());
-    workbench.update(window_cx, |workbench, _| {
-        let mut result = TestResult::new("r1".into(), json!({}));
-        result.add_task(&json!({ "id": "t", "name": "task", "ctrlId": "c" }));
-        for (id, state) in [("a", ResultState::Failed), ("b", ResultState::Errored), ("c", ResultState::Passed)] {
-            result.add_chain(&[json!({ "extId": id, "label": id })]);
-            result.update_state(id, "t", state, None);
-        }
-        workbench.testing.results.insert(0, result);
-    });
-    assert_eq!(badges(window_cx), [Badge::Icon("loading~spin")]);
-    workbench.update(window_cx, |workbench, _| workbench.testing.results[0].mark_complete(1));
-    assert_eq!(badges(window_cx), [Badge::Number(2)]);
-}
-
 /// progressService.ts `withCompositeProgress`: the Explorer's progress bar along its title's bottom after
 /// `options.delay`, infinite until an increment makes it worked of 100, gone at the end; a view location's progress
 /// is the view's own bar.

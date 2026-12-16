@@ -1,4 +1,4 @@
-//! goToDefinitionAtPosition.ts and clickLinkGesture.ts: with the trigger modifier (Cmd, or Alt when
+//! goToDefinitionAtPosition.ts and clickLinkGesture.ts: with the trigger modifier (Ctrl, or Alt when
 //! `editor.multiCursorModifier` is `ctrlCmd`) the word under the mouse that has a definition is drawn as a link, its
 //! hover previews the definition's source, and a click goes to it (with the side-by-side modifier, to the side).
 
@@ -47,14 +47,6 @@ struct LinkDecoration {
 }
 
 impl Workbench {
-    /// clickLinkGesture.ts `createOptions` on macOS: the trigger and side-by-side modifiers.
-    pub(super) fn link_modifiers(&self, modifiers: Modifiers) -> (bool, bool) {
-        match self.multi_cursor_modifier_is_cmd() {
-            true => (modifiers.alt, modifiers.platform),
-            false => (modifiers.platform, modifiers.alt),
-        }
-    }
-
     /// `_onEditorMouseMove`; a move with a button held is a drag, which resets the gesture.
     pub(super) fn definition_link_mouse_moved(&mut self, line: usize, visible: f32, modifiers: Modifiers, pressed: bool, cx: &mut Context<Self>) {
         if pressed {
@@ -84,7 +76,7 @@ impl Workbench {
         }
     }
 
-    /// `_onEditorKeyDown` for any other key: holding the trigger modifier with it removes the link, so Cmd+C over a
+    /// `_onEditorKeyDown` for any other key: holding the trigger modifier with it removes the link, so Ctrl+C over a
     /// word does not leave it underlined.
     pub(super) fn definition_link_key_down(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {
         if self.link_modifiers(modifiers).0 || self.definition_link.from_cursor.is_some() {
@@ -105,15 +97,7 @@ impl Workbench {
             return;
         }
         let Some(position) = self.link_target(line, visible) else { return };
-        match self.in_call_stack_frame() {
-            true => {
-                // The results group's guard keeps moves from a frame until a press activates the group, so the press
-                // links the word `onMove` would have.
-                self.start_find_definition(position, cx);
-                self.open_call_stack_word(side_by_side, window, cx);
-            }
-            false => self.go_to_definition_at(position, side_by_side, window, cx),
-        }
+        self.go_to_definition_at(position, side_by_side, window, cx);
         self.reset_definition_link(cx);
     }
 
@@ -163,7 +147,7 @@ impl Workbench {
         }
         let uri = editor.document().uri();
         let candidate = Candidate { uri: &uri, language: &editor.document().language_id };
-        if !self.in_call_stack_frame() && self.language_features.ordered(DEFINITION.register, &candidate).is_empty() {
+        if self.language_features.ordered(DEFINITION.register, &candidate).is_empty() {
             return None;
         }
         Some(Position::new(line, column_at_visible(text, visible, tab_size)))
@@ -194,12 +178,6 @@ impl Workbench {
         self.definition_link.decoration = None;
         let state = (editor.model_id, editor.text_model().version_id, editor.scroll.top, editor.scroll.left);
         self.definition_link.state = Some(state);
-        if self.in_call_stack_frame() {
-            // callStackWidget.ts `ClickToLocationContribution.onMove`: the word itself is the link, nothing is looked up.
-            self.definition_link.decoration = Some(LinkDecoration { model_id: state.0, line, columns: word, hover: None });
-            cx.notify();
-            return false;
-        }
         let text = &editor.document().lines[line];
         let dto = json!({ "lineNumber": line + 1, "column": utf16_column(text, position.column) + 1 });
         let request = self.provide_locations(DEFINITION, editor, dto, false, cx);
@@ -211,28 +189,6 @@ impl Workbench {
         true
     }
 
-    /// callStackWidget.ts frame editors have only `ClickToLocationContribution` of the editor contributions.
-    fn in_call_stack_frame(&self) -> bool {
-        self.editors.active().is_some_and(|editor| self.call_stack_frame(editor).is_some())
-    }
-
-    /// `ClickToLocationContribution` `onExecute`: the frame's file at the linked word's start, centered when outside
-    /// the viewport, to the side with the side-by-side modifier.
-    fn open_call_stack_word(&mut self, side_by_side: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(decoration) = self.definition_link.decoration.as_ref() else { return };
-        let editor = self.editors.active().expect("the link is in the active editor");
-        let line = decoration.line + 1;
-        let column = utf16_column(&editor.document().lines[decoration.line], decoration.columns.start) + 1;
-        let selection = json!({ "startLineNumber": line, "startColumn": column, "endLineNumber": line, "endColumn": column });
-        let mut options = json!({ "selection": selection, "selectionRevealType": 1 });
-        if side_by_side {
-            options["position"] = json!(super::webview_panels::SIDE_GROUP);
-        }
-        let uri = editor.document().uri();
-        // The frame's model is open, so showing it cannot fail on reading it.
-        let _ = self.try_show_text_document(&uri, &options, window, cx);
-    }
-
     pub(super) fn register_definition_link_commands(&mut self) {
         self.commands.register("editor.action.showDefinitionPreviewHover", |workbench, _, _, cx| {
             workbench.show_definition_preview_hover(cx);
@@ -241,7 +197,7 @@ impl Workbench {
     }
 
     /// hoverActions.ts ShowDefinitionPreviewHoverAction and `startFindDefinitionFromCursor`: the definition at the
-    /// cursor is looked up as with Cmd over it, then the hover shows at the cursor; a cursor move or a key removes the link.
+    /// cursor is looked up as with Ctrl over it, then the hover shows at the cursor; a cursor move or a key removes the link.
     fn show_definition_preview_hover(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = self.editors.active() else { return };
         let head = editor.selection().head;

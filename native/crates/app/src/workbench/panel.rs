@@ -13,7 +13,6 @@ use gpui::{
 use serde_json::json;
 
 use super::Workbench;
-use super::activity::{BadgeContent, visible_badge};
 use super::hover::{HoverContent, HoverOptions, HoverPosition};
 use super::layout::{Alignment, Part, Position};
 use super::view_locations::{is_generated_container, location_code};
@@ -376,12 +375,8 @@ impl Workbench {
                 tabs.push(CompositeTab { id, title: super::tree_view::static_id(title), view: view.id });
             }
         }
-        // The side bar's Extensions and Testing moved here.
         if self.container_location(super::extensions_view::VIEWLET_ID) == part {
             tabs.push(CompositeTab { id: super::extensions_view::VIEWLET_ID, title: "Extensions", view: super::extensions_view::VIEW_IDS[0] });
-        }
-        if self.testing_container_shown() && self.container_location(super::view_locations::TESTING_CONTAINER) == part {
-            tabs.push(CompositeTab { id: super::view_locations::TESTING_CONTAINER, title: "Testing", view: super::testing_view::TESTING_VIEW });
         }
         for id in self.generated_containers_in(part) {
             let view = self.generated_container_view(id).expect("a container with a view");
@@ -619,15 +614,7 @@ impl Workbench {
             self.layout_extensions_panes(f32::from(height), cx);
             return (self.extensions_view(window, cx).into_any_element(), Some(self.extensions_title_actions(cx).into_any_element()));
         }
-        let mut views: Vec<&'static str> = self.views_in(container).into_iter().filter(|view| self.movable_view_shown(view)).map(|view| view.id).collect();
-        // testing.contribution.ts: the Test Explorer comes first while `testing.providerCount > 0`.
-        if container == super::view_locations::TESTING_CONTAINER && !self.testing.controllers.is_empty() {
-            views.insert(0, super::testing_view::TESTING_VIEW);
-        }
-        if container == super::view_locations::TESTING_CONTAINER && self.selected_coverage().is_some() {
-            let after_explorer = usize::from(views.first() == Some(&super::testing_view::TESTING_VIEW));
-            views.insert(after_explorer, super::testing_coverage_view::TEST_COVERAGE_VIEW);
-        }
+        let views: Vec<&'static str> = self.views_in(container).into_iter().filter(|view| self.movable_view_shown(view)).map(|view| view.id).collect();
         // viewPaneContainer.ts `orientation`: a top or bottom panel lays its panes side by side.
         let part = self.container_location(container);
         let horizontal = part == Part::Panel && self.arrangement().panel.is_horizontal();
@@ -737,16 +724,10 @@ impl Workbench {
         // tabs.css `text-transform: none !important` on panel tabs; only the uppercase setting changes them.
         let label = self.view_header_text(view.title, true);
         let dragged = DraggedComposite { id, label: view.title.into(), icon: None, foreground, background: self.color(background) };
-        let status_badge = self.tab_status_badge(view).and_then(|content| {
+        let status_badge = self.tab_has_progress(view).then(|| {
             let foreground = self.foreground_or("activityBarBadge.foreground");
-            // paneCompositePart.css: a progress badge's 16px circle around the 13px mask, an icon badge's 3px padding
-            // around the codicon at the `.badge-content` 10px font size.
-            let glyph = match content {
-                BadgeContent::Progress => super::activity::progress_badge_icon(foreground),
-                BadgeContent::Icon(icon) => self.badge_icon(icon, 10., foreground),
-                BadgeContent::Text(_) => return None,
-            };
-            Some(div().debug_selector(|| "panel-tab-status-badge".into()).ml(px(2.)).flex_none().size(px(16.)).flex().items_center().justify_center().rounded(px(8.)).bg(self.color("activityBarBadge.background")).child(glyph))
+            let glyph = super::activity::progress_badge_icon(foreground);
+            div().debug_selector(|| "panel-tab-status-badge".into()).ml(px(2.)).flex_none().size(px(16.)).flex().items_center().justify_center().rounded(px(8.)).bg(self.color("activityBarBadge.background")).child(glyph)
         });
         let badge = self.painted_tab_badge(view).filter(|_| status_badge.is_none()).map(|badge| {
             let count = badge.number;
@@ -1015,25 +996,15 @@ impl Workbench {
         if let Some(view) = self.panel.views.iter().find(|view| view.view_id == tab.view) {
             return (view.badge)(self).filter(|badge| badge.number > 0);
         }
-        // The side bar's Extensions and Testing moved here keep their number badges.
         match tab.id {
             super::extensions_view::VIEWLET_ID => self.extensions_badge().map(|(number, description)| NumberBadge { number, description }),
-            super::view_locations::TESTING_CONTAINER => match self.testing_badge() {
-                Some(super::activity::Badge::Number(number)) => Some(NumberBadge { number: number as usize, description: self.testing_badge_description(number) }),
-                _ => None,
-            },
             _ => None,
         }
     }
 
-    /// compositeBarActions.ts `getVisibleBadges`: the container's progress badge, else its first icon badge, over its
-    /// number badges.
-    fn tab_status_badge(&self, tab: &CompositeTab) -> Option<BadgeContent> {
-        let mut badges = self.container_badges(tab.id);
-        if tab.id == super::view_locations::TESTING_CONTAINER {
-            badges.extend(self.testing_badge());
-        }
-        visible_badge(&badges).filter(|content| !matches!(content, BadgeContent::Text(_)) && self.badges_enabled(tab.id))
+    /// Progress takes precedence over a tab's number badge.
+    fn tab_has_progress(&self, tab: &CompositeTab) -> bool {
+        self.container_has_progress(tab.id) && self.badges_enabled(tab.id)
     }
 
     /// compositeBarActions.ts `updateActivity`: the badge shows while the container's badges are enabled.
@@ -1052,9 +1023,10 @@ fn panel_tab_label(view: &CompositeTab, workbench: &Workbench) -> String {
 
 /// The width `panel_tab` paints: 16px padding each side, the title, and the badge 2px after it.
 fn panel_tab_width(view: &CompositeTab, workbench: &Workbench, window: &Window) -> f32 {
-    let badge = match workbench.tab_status_badge(view) {
-        Some(_) => 18.,
-        None => workbench.painted_tab_badge(view).map_or(0., |badge| 2. + badge_width(text_width(&badge.number.to_string(), 10., window))),
+    let badge = if workbench.tab_has_progress(view) {
+        18.
+    } else {
+        workbench.painted_tab_badge(view).map_or(0., |badge| 2. + badge_width(text_width(&badge.number.to_string(), 10., window)))
     };
     32. + text_width(&workbench.view_header_text(view.title, true), 13., window) + badge
 }
@@ -1168,32 +1140,17 @@ mod tests {
         assert_eq!(fitting_tabs(&TABS, Some("terminal"), 300., 44.), ["problems", "terminal"]);
     }
 
-    /// extensionsViewlet.ts and testingExplorerView.ts badge their container wherever it is: moved to the panel, the
-    /// Extensions and Testing tabs show the counts the activity bar items showed.
     #[gpui::test]
-    fn moved_extensions_and_testing_tabs_keep_their_badges(cx: &mut gpui::TestAppContext) {
-        use crate::testing::{ResultState, TestResult};
+    fn the_moved_extensions_tab_keeps_its_badge(cx: &mut gpui::TestAppContext) {
         let (workbench, cx, ..) = crate::workbench::goto_symbol::tests::open(cx, "panel-moved-badges", "");
         workbench.update_in(cx, |workbench, window, cx| {
             let location = std::path::PathBuf::from("/pub.a");
             workbench.extensions_viewlet.installed = vec![exthost::scan::ScannedExtension { id: "pub.a".into(), location, description: json!({ "name": "a", "isBuiltin": false }).into() }];
-            let mut result = TestResult::new("r1".into(), json!({}));
-            result.add_task(&json!({ "id": "t", "name": "task", "ctrlId": "c" }));
-            for id in ["a", "b"] {
-                result.add_chain(&[json!({ "extId": id, "label": id })]);
-                result.update_state(id, "t", ResultState::Failed, None);
-            }
-            result.mark_complete(1);
-            workbench.testing.results.insert(0, result);
-            workbench.testing.controllers.insert("port".into(), crate::workbench::testing_service::Controller { label: "Port".into(), capabilities: 0 });
             workbench.move_view_container(crate::workbench::extensions_view::VIEWLET_ID, Part::Panel, window, cx);
-            workbench.move_view_container(crate::workbench::view_locations::TESTING_CONTAINER, Part::Panel, window, cx);
         });
         cx.run_until_parked();
         let labels = workbench.read_with(cx, |workbench, _| workbench.part_tabs(Part::Panel).iter().map(|tab| panel_tab_label(tab, workbench)).collect::<Vec<_>>());
-        assert!(labels.contains(&"Extensions (1)".to_owned()) && labels.contains(&"Testing (2)".to_owned()), "{labels:?}");
-        let descriptions = workbench.read_with(cx, |workbench, _| workbench.part_tabs(Part::Panel).iter().filter_map(|tab| workbench.tab_badge(tab)).map(|badge| badge.description).collect::<Vec<_>>());
-        assert!(descriptions.contains(&"2 failed tests".to_owned()), "{descriptions:?}");
+        assert!(labels.contains(&"Extensions (1)".to_owned()), "{labels:?}");
     }
 
     /// connectedPaneTabs.css `.title:first-child { border-top-left-radius: inherit }`: the title rounds its top corners

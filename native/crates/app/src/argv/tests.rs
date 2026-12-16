@@ -42,9 +42,10 @@ fn parses_the_command_line_as_upstream_argv() {
     assert_parse(&["-a", "folder", "-r"], json!({ "_": ["folder"], "add": true, "reuse-window": true }), &[]);
     assert_parse(&["-", "--wait"], json!({ "_": ["-"], "wait": true }), &[]);
     assert_parse(&["-wn", "x"], json!({ "_": ["x"], "new-window": true, "wait": true }), &[]);
-    assert_parse(&["--locale", "de", "file"], json!({ "_": ["file"], "locale": "de" }), &[]);
-    assert_parse(&["--locale"], json!({ "_": [] }), &["Option 'locale' requires a non empty value. Ignoring the option."]);
-    assert_parse(&["--profile", "p", "--profile", "q"], json!({ "_": [], "profile": "q" }), &["Option 'profile' is defined more than once. Using value 'q'."]);
+    for flag in ["locale", "profile", "profile-temp"] {
+        assert_parse(&[&format!("--{flag}")], json!({ "_": [] }), &[&format!("Warning: '{flag}' {UNKNOWN}")]);
+    }
+    assert_parse(&["--extensions-dir", "p", "--extensions-dir", "q"], json!({ "_": [], "extensions-dir": "q" }), &["Option 'extensions-dir' is defined more than once. Using value 'q'."]);
     assert_parse(&["--unknown", "value", "file"], json!({ "_": ["file"] }), &[&format!("Warning: 'unknown' {UNKNOWN}")]);
     assert_parse(&["--no-sandbox", "x"], json!({ "_": ["x"], "no-sandbox": true }), &[]);
     assert_parse(&["--extensionHomePath", "/e"], json!({ "_": [], "extensions-dir": "/e" }), &["Option 'extensionHomePath' is deprecated: Use extensions-dir instead."]);
@@ -123,8 +124,7 @@ fn add_arg_goes_before_the_end_of_arguments_marker() {
 }
 
 #[test]
-fn help_matches_upstream_text() {
-    // Upstream `buildHelpMessage` output for the same product, saved from bun.
+fn help_lists_only_supported_options() {
     assert_eq!(build_help_message("RSCode", "rscode", "1.147.0", OPTIONS, false, 80), include_str!("help-80.txt"));
     assert_eq!(build_help_message("RSCode", "rscode", "1.147.0", CHAT_OPTIONS, true, 60), include_str!("help-chat-60.txt"));
 }

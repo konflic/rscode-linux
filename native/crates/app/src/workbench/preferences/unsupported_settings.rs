@@ -8,8 +8,7 @@ use std::time::Duration;
 use config::json::{NodeType, ParseOptions, Tree, parse_tree};
 use config::model::{ConfigurationModel, is_override_key};
 use config::registry::{APPLICATION_SCOPES, Registry, Scope};
-use config::configuration::Overrides;
-use config::service::{APPLY_ALL_PROFILES_SETTING, FOLDER_CONFIG_DIRS, Settings, Target};
+use config::service::{folder_config_dir, Settings, Target};
 use gpui::Context;
 use serde_json::{Value, json};
 
@@ -56,8 +55,7 @@ impl Workbench {
             let document = &editor.document();
             let Some((target, in_workspace_file)) = settings_file_target(&settings, &document.scheme, &document.path) else { continue };
             let text = document.lines.join("\n");
-            let profile_file = profile_file(&settings, &document.path);
-            let markers = unsupported_settings_markers(&text, target, in_workspace_file, trusted, &settings.registry, &settings.configuration.policy, &profile_file);
+            let markers = unsupported_settings_markers(&text, target, in_workspace_file, trusted, &settings.registry, &settings.configuration.policy);
             rendered.push((document.uri_string(), document.uri(), markers));
         }
         drop(settings);
@@ -123,14 +121,14 @@ impl Workbench {
 pub(super) fn settings_file_target(settings: &Settings, scheme: &str, path: &Path) -> Option<(Target, bool)> {
     let user_files = settings.user_files();
     if scheme == files::user_data::SCHEME {
-        let user = path == user_files.settings || user_files.default_settings.as_deref() == Some(path);
+        let user = path == user_files.settings;
         return user.then_some((Target::UserLocal, false));
     }
     let workspace = settings.workspace.as_ref().filter(|_| scheme == "file")?;
     if workspace.file.as_deref() == Some(path) {
         return Some((Target::Workspace, true));
     }
-    let in_folder = workspace.folders.iter().any(|folder| FOLDER_CONFIG_DIRS.iter().any(|dir| folder.fs_path().join(dir).join("settings.json") == path));
+    let in_folder = workspace.folders.iter().any(|folder| folder_config_dir(folder.fs_path()).join("settings.json") == path);
     match (in_folder, workspace.file.is_some()) {
         (false, _) => None,
         (true, true) => Some((Target::WorkspaceFolder, false)),
@@ -138,30 +136,9 @@ pub(super) fn settings_file_target(settings: &Settings, scheme: &str, path: &Pat
     }
 }
 
-/// Which user settings file the markers are for, in a window whose profile keeps its own settings
-/// (`handleLocalUserConfiguration`); `all_profiles` is `workbench.settings.applyToAllProfiles`.
-pub enum ProfileFile {
-    Shared,
-    DefaultWhileOtherActive { all_profiles: Vec<String> },
-    Profile { all_profiles: Vec<String> },
-}
-
-fn profile_file(settings: &Settings, path: &Path) -> ProfileFile {
-    let user_files = settings.user_files();
-    if user_files.default_settings.is_none() {
-        return ProfileFile::Shared;
-    }
-    let all_profiles = settings.get_value(Some(APPLY_ALL_PROFILES_SETTING), &Overrides::default());
-    let all_profiles = all_profiles.as_ref().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
-    match user_files.default_settings.as_deref() == Some(path) {
-        true => ProfileFile::DefaultWhileOtherActive { all_profiles },
-        false => ProfileFile::Profile { all_profiles },
-    }
-}
-
 /// `generateMarkerData`; `policy` holds the values set by system policy. The port has no remote windows, so no
 /// remote markers.
-pub fn unsupported_settings_markers(text: &str, target: Target, in_workspace_file: bool, trusted: bool, registry: &Registry, policy: &ConfigurationModel, profile_file: &ProfileFile) -> Vec<Value> {
+pub fn unsupported_settings_markers(text: &str, target: Target, in_workspace_file: bool, trusted: bool, registry: &Registry, policy: &ConfigurationModel) -> Vec<Value> {
     let mut markers = Vec::new();
     for setting in parse_settings(text, in_workspace_file) {
         if is_override_key(&setting.key) {
@@ -201,28 +178,9 @@ pub fn unsupported_settings_markers(text: &str, target: Target, in_workspace_fil
             continue;
         }
         let scope = property.scope;
-        if target == Target::UserLocal {
-            let applied_for_all = |all_profiles: &[String]| APPLICATION_SCOPES.contains(&scope) || all_profiles.contains(&setting.key);
-            match profile_file {
-                ProfileFile::DefaultWhileOtherActive { all_profiles } if !applied_for_all(all_profiles) => markers.push(hint(
-                    &setting.range,
-                    "This setting cannot be applied while a non-default profile is active. It will be applied when the default profile is active.",
-                    true,
-                )),
-                ProfileFile::Profile { .. } if APPLICATION_SCOPES.contains(&scope) => {
-                    markers.push(hint(&setting.range, "This setting has an application scope and can only be set in the settings file from the Default profile.", true));
-                }
-                ProfileFile::Profile { all_profiles } if applied_for_all(all_profiles) => markers.push(hint(
-                    &setting.range,
-                    &format!("This setting cannot be applied because it is configured to be applied in all profiles using setting {APPLY_ALL_PROFILES_SETTING}. Value from the default profile will be used instead."),
-                    true,
-                )),
-                _ => {}
-            }
-        }
         if matches!(target, Target::Workspace | Target::WorkspaceFolder) {
             if APPLICATION_SCOPES.contains(&scope) {
-                markers.push(hint(&setting.range, "This setting has an application scope and can only be set in the settings file from the Default profile.", true));
+                markers.push(hint(&setting.range, "This setting has an application scope and can only be set in User settings.", true));
             }
             if scope == Scope::Machine {
                 markers.push(hint(&setting.range, "This setting can only be applied in user settings in local window or in remote settings in remote window.", true));

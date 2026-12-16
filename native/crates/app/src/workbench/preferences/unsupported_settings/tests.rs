@@ -3,7 +3,7 @@ use config::registry::Registry;
 use config::service::Target;
 use serde_json::{Value, json};
 
-use super::{ProfileFile, unsupported_settings_markers};
+use super::unsupported_settings_markers;
 
 fn registry() -> Registry {
     let package = json!({
@@ -40,7 +40,7 @@ fn summary(markers: &[Value]) -> Vec<(u64, u64, u64, u64, String, bool)> {
 #[test]
 fn unknown_settings_get_a_faded_hint_over_the_key_and_value() {
     let text = "{\n\t\"editor.fontSize\": 14,\n\t\"nope.unknown\": { \"a\": 1 },\n\t\"\u{e9}\": true\n}";
-    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared);
+    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &registry(), &ConfigurationModel::default());
     assert_eq!(
         summary(&markers),
         vec![
@@ -54,7 +54,7 @@ fn unknown_settings_get_a_faded_hint_over_the_key_and_value() {
 #[test]
 fn language_overrides_check_each_setting_inside() {
     let text = "{\n\t\"[plaintext]\": {\n\t\t\"test.overridable\": \"a\",\n\t\t\"test.window\": \"b\",\n\t\t\"nope\": 1\n\t}\n}";
-    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared);
+    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &registry(), &ConfigurationModel::default());
     assert_eq!(
         summary(&markers),
         vec![
@@ -67,9 +67,9 @@ fn language_overrides_check_each_setting_inside() {
 #[test]
 fn scopes_that_cannot_apply_in_the_target_are_marked() {
     let text = "{\"test.application\": \"\", \"test.machine\": \"\", \"test.window\": \"\", \"test.resource\": \"\"}";
-    let messages = |target| summary(&unsupported_settings_markers(text, target, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared)).into_iter().map(|marker| marker.4).collect::<Vec<_>>();
+    let messages = |target| summary(&unsupported_settings_markers(text, target, false, true, &registry(), &ConfigurationModel::default())).into_iter().map(|marker| marker.4).collect::<Vec<_>>();
     assert_eq!(messages(Target::UserLocal), Vec::<String>::new());
-    let application = "This setting has an application scope and can only be set in the settings file from the Default profile.";
+    let application = "This setting has an application scope and can only be set in User settings.";
     let machine = "This setting can only be applied in user settings in local window or in remote settings in remote window.";
     let window = "This setting cannot be applied in this workspace. It will be applied when you open the containing workspace folder directly.";
     assert_eq!(messages(Target::Workspace), vec![application, machine]);
@@ -79,13 +79,13 @@ fn scopes_that_cannot_apply_in_the_target_are_marked() {
 #[test]
 fn the_workspace_file_checks_its_settings_key_only() {
     let text = "{\"folders\": [], \"nope\": 1, \"settings\": {\"nope.too\": 1, \"mcp\": {}}}";
-    let markers = summary(&unsupported_settings_markers(text, Target::Workspace, true, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared));
+    let markers = summary(&unsupported_settings_markers(text, Target::Workspace, true, true, &registry(), &ConfigurationModel::default()));
     assert_eq!(markers, vec![(1, 41, 1, 54, "Unknown Configuration Setting".into(), true)]);
 }
 
 #[test]
 fn a_key_without_a_value_is_not_a_setting() {
-    let markers = unsupported_settings_markers("{\n\t\"nope\"\n}", Target::UserLocal, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared);
+    let markers = unsupported_settings_markers("{\n\t\"nope\"\n}", Target::UserLocal, false, true, &registry(), &ConfigurationModel::default());
     assert!(markers.is_empty());
 }
 
@@ -93,29 +93,16 @@ fn a_key_without_a_value_is_not_a_setting() {
 fn a_setting_set_by_policy_gets_only_the_policy_hint() {
     let text = "{\n\t\"test.policy\": \"a\"\n}";
     let policy = config::model::parse_content(r#"{ "test.policy": "b" }"#, None, &config::model::ParseFilter::default()).model;
-    let markers = summary(&unsupported_settings_markers(text, Target::Workspace, false, true, &registry(), &policy, &ProfileFile::Shared));
+    let markers = summary(&unsupported_settings_markers(text, Target::Workspace, false, true, &registry(), &policy));
     assert_eq!(markers, vec![(2, 2, 2, 20, "This setting cannot be applied because it is configured in the system policy.".into(), true)]);
-    let without_policy = summary(&unsupported_settings_markers(text, Target::Workspace, false, true, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared));
-    assert_eq!(without_policy[0].4, "This setting has an application scope and can only be set in the settings file from the Default profile.");
-}
-
-#[test]
-fn profile_settings_files_mark_what_the_other_profile_file_applies() {
-    let text = "{\"test.application\": \"\", \"test.window\": \"\", \"test.resource\": \"\"}";
-    let all_profiles = vec!["test.resource".to_owned()];
-    let messages = |profile_file| summary(&unsupported_settings_markers(text, Target::UserLocal, false, true, &registry(), &ConfigurationModel::default(), &profile_file)).into_iter().map(|marker| marker.4).collect::<Vec<_>>();
-    let application = "This setting has an application scope and can only be set in the settings file from the Default profile.";
-    let applied = "This setting cannot be applied because it is configured to be applied in all profiles using setting workbench.settings.applyToAllProfiles. Value from the default profile will be used instead.";
-    assert_eq!(messages(ProfileFile::Profile { all_profiles: all_profiles.clone() }), vec![application, applied]);
-    let inactive = "This setting cannot be applied while a non-default profile is active. It will be applied when the default profile is active.";
-    assert_eq!(messages(ProfileFile::DefaultWhileOtherActive { all_profiles }), vec![inactive]);
-    assert!(messages(ProfileFile::Shared).is_empty());
+    let without_policy = summary(&unsupported_settings_markers(text, Target::Workspace, false, true, &registry(), &ConfigurationModel::default()));
+    assert_eq!(without_policy[0].4, "This setting has an application scope and can only be set in User settings.");
 }
 
 #[test]
 fn restricted_settings_in_an_untrusted_workspace_get_a_warning() {
     let text = "{\"test.restricted\": \"\", \"test.resource\": \"\"}";
-    let markers = |target, trusted| summary(&unsupported_settings_markers(text, target, false, trusted, &registry(), &ConfigurationModel::default(), &ProfileFile::Shared));
+    let markers = |target, trusted| summary(&unsupported_settings_markers(text, target, false, trusted, &registry(), &ConfigurationModel::default()));
     let untrusted = (1, 2, 1, 23, "This setting can only be applied in a trusted workspace.".to_owned(), false);
     assert_eq!(markers(Target::Workspace, false), vec![untrusted.clone()]);
     assert_eq!(markers(Target::WorkspaceFolder, false), vec![untrusted]);
@@ -157,7 +144,7 @@ fn an_untrusted_setting_offers_to_manage_workspace_trust(cx: &mut gpui::TestAppC
 #[test]
 fn an_ignored_extension_store_gets_a_warning_on_its_entry() {
     let text = "{\n\t\"extensions.stores\": [\n\t\t{ \"id\": \"a\", \"type\": \"vscode\", \"url\": \"https://a.example\" },\n\t\t{ \"id\": \"a\", \"type\": \"vscode\", \"url\": \"https://b.example\" },\n\t\t{ \"id\": \"b\", \"type\": \"vscode\", \"url\": \"https://c.example\", \"mirrors\": [] }\n\t]\n}";
-    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &Registry::core(), &ConfigurationModel::default(), &ProfileFile::Shared);
+    let markers = unsupported_settings_markers(text, Target::UserLocal, false, true, &Registry::core(), &ConfigurationModel::default());
     assert_eq!(summary(&markers), vec![(4, 3, 4, 62, "The store 'a' is listed more than once; only the first entry is used.".into(), false)], "an unknown field is no warning");
     assert_eq!(markers[0]["severity"], 4, "MarkerSeverity.Warning");
 }

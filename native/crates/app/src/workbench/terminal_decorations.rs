@@ -114,7 +114,7 @@ impl Workbench {
     /// The theme's ANSI colors and xterm's `fontFamily` and `fontSize` options, which the HTML copy carries.
     fn terminal_html_style(&self) -> (crate::terminal::colors::TerminalColors, String, f32) {
         let family = Some(self.setting("terminal.integrated.fontFamily")).filter(|family| family.as_str().is_some_and(|family| !family.is_empty())).unwrap_or_else(|| self.setting(FONT_FAMILY.key));
-        let size = self.setting("terminal.integrated.fontSize").as_f64().unwrap_or(12.) as f32;
+        let size = self.terminal_font_size();
         // terminalConfigurationService.ts `getFont`: the monospace and (macOS) AppleBraille fallbacks.
         let family = format!("{}, monospace, AppleBraille", family.as_str().unwrap_or_default());
         (crate::terminal::colors::TerminalColors::new(&self.theme), family, size)
@@ -237,7 +237,7 @@ impl Workbench {
         let origin = grid::grid_origin(*pane, instance) - pane.origin;
         let viewport_y = instance.term.history_size() as i64 - instance.term.display_offset() as i64;
         // `updateLayout`: smaller than the default font scales the decoration down, never up.
-        let font_size = self.setting("terminal.integrated.fontSize").as_f64().unwrap_or(12.) as f32;
+        let font_size = self.terminal_font_size();
         let line_height = self.setting("terminal.integrated.lineHeight").as_f64().unwrap_or(1.) as f32;
         let scalar = (font_size / DEFAULT_FONT_SIZE).min(1.);
         let mut decorations = Vec::new();

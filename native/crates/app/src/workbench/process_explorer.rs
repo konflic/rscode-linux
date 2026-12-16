@@ -351,7 +351,7 @@ impl ProcessExplorer {
         }
     }
 
-    /// The list's mouse controller: Cmd toggles a row in the selection, Shift selects from the anchor.
+    /// The list's mouse controller: Ctrl toggles a row in the selection, Shift selects from the anchor.
     fn click_row(&mut self, id: RowId, modifiers: Modifiers) {
         self.focused = Some(id);
         if modifiers.shift {
@@ -359,7 +359,7 @@ impl ProcessExplorer {
             return;
         }
         self.anchor = Some(id);
-        if !modifiers.platform {
+        if !modifiers.control {
             self.selection = vec![id];
             return;
         }
@@ -395,7 +395,7 @@ impl ProcessExplorer {
         let plain = !keystroke.modifiers.modified();
         let only = |modifiers: Modifiers| keystroke.modifiers == modifiers;
         let shift = Modifiers { shift: true, ..Default::default() };
-        let command = Modifiers { platform: true, ..Default::default() };
+        let control = Modifiers::control();
         let rows = self.rows();
         let last = rows.len() - 1;
         let focused = self.focused.and_then(|id| rows.iter().position(|row| row.id == id));
@@ -407,11 +407,11 @@ impl ProcessExplorer {
                 }
             }
             // The editor's Close: the auxiliary window closes with its only editor.
-            "w" if only(command) => {
+            "w" if only(control) => {
                 save_window_state(&self.storage, window);
                 window.remove_window();
             }
-            "a" if only(command) => self.selection = rows.iter().map(|row| row.id).collect(),
+            "a" if only(control) => self.selection = rows.iter().map(|row| row.id).collect(),
             "down" if plain || only(shift) => self.focus_row(&rows, focused.map_or(0, |index| (index + 1).min(last)), !plain),
             "up" if plain || only(shift) => self.focus_row(&rows, focused.map_or(last, |index| index.saturating_sub(1)), !plain),
             "pagedown" if plain => self.focus_row(&rows, focused.map_or(0, |index| (index + page).min(last)), false),
