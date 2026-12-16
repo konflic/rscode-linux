@@ -20,7 +20,7 @@ release=$(jq -er '.release' port/product.json)
 jq -e --arg v "$version" --argjson r "$release" \
   '.version == $v and .release == $r and .applicationName == "rscode" and .quality == "stable"' "$src/product.json" >/dev/null ||
   { echo "Expected stable RSCode $version.$release resources" >&2; exit 1; }
-deb_version=$version.$release+privacy5
+deb_version=$version.$release+privacy6
 dpkg --validate-version "$deb_version"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

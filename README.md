@@ -4,7 +4,7 @@
 
 <h1 align="center">RSCode for Linux</h1>
 
-<p align="center">Latest version <strong>v1.151.0.1+privacy5</strong></p>
+<p align="center">Latest version <strong>v1.151.0.1+privacy6</strong></p>
 
 RSCode for Linux is a Wayland-only fork of [RSCode](https://github.com/rokartur/rscode) with an English interface, privacy-focused defaults and manual updates. The editor and workbench are built in Rust with GPUI. VS Code extensions run in a separate host powered by Bun.
 
