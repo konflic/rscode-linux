@@ -243,7 +243,7 @@ impl MarkerService {
 }
 
 /// markerService.ts `unsupportedSchemas`.
-const UNSUPPORTED_SCHEMES: [&str; 6] = ["inmemory", "vscode-scm", "walkThrough", "walkThroughSnippet", "vscode-chat-code-block", "vscode-copilot-chat-code-block"];
+const UNSUPPORTED_SCHEMES: [&str; 4] = ["inmemory", "vscode-scm", "vscode-chat-code-block", "vscode-copilot-chat-code-block"];
 
 #[cfg(test)]
 mod tests {

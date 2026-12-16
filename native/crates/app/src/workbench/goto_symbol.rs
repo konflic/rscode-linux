@@ -496,7 +496,7 @@ fn links(source_scheme: &str, answer: Result<Result<Value, Value>, oneshot::Canc
         .filter_map(Location::from_dto)
         .filter(|location| {
             let scheme = location.resource["scheme"].as_str().unwrap_or_default();
-            scheme == source_scheme || !matches!(scheme, "walkThroughSnippet" | "vscode-chat-code-block" | "vscode-chat-code-compare-block")
+            scheme == source_scheme || !matches!(scheme, "vscode-chat-code-block" | "vscode-chat-code-compare-block")
         })
         .collect()
 }

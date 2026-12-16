@@ -37,6 +37,41 @@ fn decorate(decorations: Decorations, cx: &mut gpui::VisualTestContext) {
     cx.run_until_parked();
 }
 
+#[gpui::test]
+fn process_explorer_has_its_own_movable_wayland_frame(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, TestWindowRequest, point, px};
+
+    let (main, cx) = workbench("{}", cx);
+    main.update_in(cx, |workbench, window, cx| {
+        workbench.execute_command("workbench.action.openProcessExplorer", Vec::new(), window, cx);
+    });
+    cx.run_until_parked();
+    let handle = cx.windows().into_iter().find(|window| window.downcast::<super::super::process_explorer::ProcessExplorer>().is_some()).unwrap();
+    let mut explorer = gpui::VisualTestContext::from_window(handle, cx);
+    decorate(Decorations::Client { tiling: Tiling::default() }, &mut explorer);
+    let close = explorer.debug_bounds("window-close").expect("client-side close button");
+    assert!(explorer.debug_bounds("window-resize-right").is_some());
+    explorer.simulate_window_decorations_change(handle, Decorations::Server);
+    explorer.run_until_parked();
+    assert!(explorer.debug_bounds("window-close").is_none(), "no duplicate system controls");
+    explorer.simulate_window_decorations_change(handle, Decorations::Client { tiling: Tiling::default() });
+    explorer.run_until_parked();
+    let bar = point(px(60.), close.center().y);
+    let modifiers = Modifiers::default();
+    explorer.simulate_event(MouseDownEvent { button: MouseButton::Left, position: bar, modifiers, click_count: 1, first_mouse: false });
+    explorer.simulate_event(MouseMoveEvent { position: bar + point(px(0.), px(60.)), pressed_button: Some(MouseButton::Left), modifiers });
+    assert_eq!(explorer.window_requests(), [TestWindowRequest::Move]);
+    for id in ["window-minimize", "window-maximize"] {
+        let button = explorer.debug_bounds(id).unwrap();
+        explorer.simulate_click(button.center(), modifiers);
+    }
+    assert_eq!(explorer.window_requests(), [TestWindowRequest::Move, TestWindowRequest::Minimize, TestWindowRequest::Zoom]);
+    explorer.simulate_click(close.center(), modifiers);
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1);
+    assert!(main.read_with(cx, |workbench, _| workbench.profile_storage.lock().unwrap().get("workbench.processExplorerWindowState").is_some()));
+}
+
 /// electron-browser titlebarPart.ts: Close is `closeWindow`, which asks the lifecycle first.
 #[gpui::test]
 fn the_close_control_runs_close_window(cx: &mut TestAppContext) {

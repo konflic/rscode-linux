@@ -108,8 +108,6 @@ impl Workbench {
             super::search_editor_view::SEARCH_EDITOR_SCHEME => "workbench.editorinputs.searchEditorInput",
             super::perf_view::PERF_SCHEME => "PerfviewInput",
             super::disassembly_view::DISASSEMBLY_SCHEME => "debug.disassemblyView.input",
-            super::welcome_page::WALKTHROUGH_SCHEME if self.is_playground(editor) => "workbench.editors.walkThroughInput",
-            super::welcome_page::WALKTHROUGH_SCHEME => "workbench.editors.gettingStartedInput",
             PREFERENCES_EDITOR_SCHEME => match document.path.to_str() {
                 Some(SETTINGS_EDITOR_PATH) => "workbench.input.settings2",
                 Some(WORKSPACE_TRUST_EDITOR_PATH) => "workbench.input.workspaceTrust",

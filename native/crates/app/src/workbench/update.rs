@@ -114,7 +114,7 @@ impl Workbench {
     /// shown become a prompt that opens product.json `releaseNotesUrl`.
     pub(crate) fn show_release_notes_after_update(&mut self, skip: bool, window: &mut Window, cx: &mut Context<Self>) {
         let current = crate::product::display_version();
-        let url = crate::product::get("releaseNotesUrl").as_str().filter(|_| !skip);
+        let url = crate::product::get("releaseNotesUrl").as_str().filter(|url| !skip && !url.trim().is_empty());
         self.offer_release_notes(&current, url, window, cx);
     }
 

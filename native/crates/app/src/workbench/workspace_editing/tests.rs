@@ -476,23 +476,6 @@ fn send_workspace_folder(dir: &Path, workbench: &gpui::Entity<Workbench>, cx: &m
     received.take()
 }
 
-/// startupPage.ts `tryOpenWalkthroughForFolder` compares the stored folder with the first folder's `uri.toString()`:
-/// a walkthrough left for a local folder does not continue in a `vscode-vfs` folder at the same path.
-#[gpui::test]
-fn a_walkthrough_restores_in_the_folder_of_its_uri(cx: &mut TestAppContext) {
-    let (dir, workbench, cx) = workbench_with_a_vfs_folder("walkthrough", cx);
-    let vfs = workbench.read_with(cx, |workbench, _| workbench.workspace().unwrap().folders[0].uri().to_string(false));
-    let restores = |folder: String, cx: &mut gpui::VisualTestContext| {
-        workbench.update_in(cx, |workbench, window, cx| {
-            workbench.profile_storage.lock().unwrap().set("workbench.welcomePage.restorableWalkthroughs", json!({ "folder": folder }).to_string());
-            workbench.open_restored_walkthrough(window, cx)
-        })
-    };
-    assert!(!restores(crate::editor_history::file_uri_string(&dir.join("vfs")), cx), "the local folder at the same path is another folder");
-    assert!(restores(vfs, cx), "the vscode-vfs folder's own URI");
-    crate::workbench::text_files::tests::remove_workspace_from_disk(&workbench, &dir, cx);
-}
-
 /// The label, description and handle of each row the open quick pick shows.
 fn picks(workbench: &gpui::Entity<Workbench>, cx: &mut gpui::VisualTestContext) -> Vec<(String, Option<String>, i64)> {
     workbench.read_with(cx, |workbench, _| {
@@ -506,7 +489,7 @@ fn labels(workbench: &gpui::Entity<Workbench>, cx: &mut gpui::VisualTestContext)
     picks(workbench, cx).into_iter().map(|(label, _, _)| label).collect()
 }
 
-/// welcomePage.contribution.ts startup editor `readme`: a folder's README is read from the disk only for a `file`
+/// The startup editor `readme`: a folder's README is read from the disk only for a `file`
 /// folder.
 #[gpui::test]
 fn the_startup_readme_comes_from_a_file_folder_only(cx: &mut TestAppContext) {

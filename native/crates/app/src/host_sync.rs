@@ -465,11 +465,7 @@ impl HostSync {
                 continue;
             }
             // The cells whose code editor holds their model (notebook_cells), the focused one first.
-            let mut cells = group.group_active_tab(id).map(|tab| crate::workbench::notebook_cells(&self.notebooks, group, tab)).unwrap_or_default();
-            // The playground's snippet editors too (walkThroughPart.ts `CodeEditorWidget`s).
-            if group.group_active_tab(id).is_some_and(crate::workbench::walkthrough_part::is_playground_tab) {
-                cells.extend(crate::workbench::walkthrough_part::snippet_models(group));
-            }
+            let cells = group.group_active_tab(id).map(|tab| crate::workbench::notebook_cells(&self.notebooks, group, tab)).unwrap_or_default();
             for editor in std::iter::once(editor).chain(cells) {
                 if self.is_text(editor) && !visible.iter().any(|(_, seen, _)| snapshot_id(seen) == snapshot_id(editor)) {
                     visible.push((Some(column), editor, viewport));

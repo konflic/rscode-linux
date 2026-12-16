@@ -85,6 +85,27 @@ fn menus_follow_the_reference_order_and_enablement(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn help_only_offers_registered_actions_without_tours_or_release_notes(cx: &mut TestAppContext) {
+    let (workbench, cx) = workbench(None, cx);
+    let menubar = cx.update(|window, cx| workbench.read(cx).menubar(window));
+    let (_, help) = menubar.menus.iter().find(|(title, _)| title == "Help").unwrap();
+    let commands = help.iter().filter_map(|action| match action {
+        MenuAction::Command { id, .. } => Some(id.as_str()),
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert!(commands.contains(&"workbench.action.openProcessExplorer"));
+    assert!(!commands.contains(&"update.showCurrentReleaseNotes"));
+    workbench.read_with(cx, |workbench, _| {
+        for id in commands {
+            assert!(workbench.commands.get(id).is_some(), "unregistered Help action {id}");
+        }
+        for id in ["workbench.action.openWalkthrough", "welcome.showAllWalkthroughs", "workbench.action.showInteractivePlayground", "resetGettingStartedProgress"] {
+            assert!(workbench.commands.get(id).is_none(), "{id}");
+        }
+    });
+}
+
+#[gpui::test]
 fn an_open_file_enables_save_and_revert(cx: &mut TestAppContext) {
     let file = std::env::temp_dir().join(format!("code-gpui-menubar-{}.txt", std::process::id()));
     std::fs::write(&file, "a").unwrap();

@@ -1,7 +1,6 @@
 //! releaseNotesEditor.ts and update.contribution.ts `ShowReleaseNotesAction`: a release's notes in one webview
 //! editor, "Release Notes: <version>", with upstream's styles and the "Show release notes after an update" checkbox.
-//! The notes are the body of the GitHub release `v<version>` under product.json `releaseNotesUrl` (port/notes.md
-//! "Update feed"), where upstream reads code.visualstudio.com/raw/v<major>_<minor>.md.
+//! An explicit request reads the body of the Linux fork’s GitHub release, including the Debian revision.
 // No `kb(...)` labels, tryouts, highlights video, code-setting links, TOC navigation or code block
 // tokens: they serve vscode-docs markup, which a GitHub release body does not have.
 
@@ -28,13 +27,13 @@ const SANITIZER: Sanitizer = Sanitizer { link_protocols: Some(&["http", "https",
 impl Workbench {
     pub(super) fn register_release_notes_commands(&mut self) {
         self.commands.register("update.showCurrentReleaseNotes", |workbench, args, window, cx| {
-            let product_version = crate::product::display_version();
-            let version = args.first().and_then(Value::as_str).map_or(product_version, str::to_owned);
-            let shown = workbench.show_release_notes(release_notes_url(), version, window, cx);
+            let version = args.first().and_then(Value::as_str).filter(|s| !s.is_empty()).map_or_else(installed_version, str::to_owned);
+            let releases = release_notes_url();
+            let shown = workbench.show_release_notes(&releases, version, window, cx);
             // `ShowReleaseNotesAction.run`: the notes that cannot be shown open in the browser.
             cx.spawn(async move |_, cx| {
                 if shown.await.is_err() {
-                    let _ = cx.update(|cx| cx.open_url(release_notes_url()));
+                    let _ = cx.update(|cx| cx.open_url(&releases));
                 }
             })
             .detach();
@@ -126,14 +125,19 @@ impl WebviewPanel {
     }
 }
 
-fn release_notes_url() -> &'static str {
-    crate::product::get("releaseNotesUrl").as_str().unwrap_or_default()
+pub(super) fn installed_version() -> String {
+    crate::product::get("debVersion").as_str().map_or_else(crate::product::display_version, str::to_owned)
+}
+
+/// Explicit update actions always use the fork, even when automatic release notes are disabled.
+fn release_notes_url() -> String {
+    format!("https://github.com/{}/releases", crate::update::RELEASE_REPOSITORY)
 }
 
 /// The GitHub API's release `v<version>` of a releases URL: `https://github.com/<owner>/<repo>/releases` becomes
 /// `https://api.github.com/repos/<owner>/<repo>/releases/tags/v<version>`; another host keeps its path.
 fn release_api_url(releases_url: &str, version: &str) -> String {
-    format!("{}/tags/v{version}", releases_url.trim_end_matches('/').replacen("https://github.com/", "https://api.github.com/repos/", 1))
+    format!("{}/tags/v{}", releases_url.trim_end_matches('/').replacen("https://github.com/", "https://api.github.com/repos/", 1), version.replace('+', "%2B"))
 }
 
 /// `loadReleaseNotes`: the release's body, which must start with `# ` as upstream's notes do, else under the
@@ -220,14 +224,14 @@ mod tests {
 
     #[test]
     fn a_github_releases_url_reads_the_releases_api() {
-        assert_eq!(release_api_url("https://github.com/rokartur/rscode/releases", "1.148.0"), "https://api.github.com/repos/rokartur/rscode/releases/tags/v1.148.0");
+        assert_eq!(release_api_url(&release_notes_url(), "1.151.0.1+privacy5"), "https://api.github.com/repos/konflic/rscode-linux/releases/tags/v1.151.0.1%2Bprivacy5");
         assert_eq!(release_api_url("http://127.0.0.1:8080/o/r/releases/", "1.148.0-insider"), "http://127.0.0.1:8080/o/r/releases/tags/v1.148.0-insider");
     }
 
     #[test]
     fn the_page_has_upstreams_styles_the_notes_and_the_checkbox() {
-        let page = release_notes_page("# RSCode 1.148.0\n\n## Fixes\n\n![shot](images/a.png)", "https://github.com/rokartur/rscode/releases/", true, |code, _| code.to_owned(), "");
-        assert!(page.contains("<base href=\"https://github.com/rokartur/rscode/releases/\" >"));
+        let page = release_notes_page("# RSCode 1.148.0\n\n## Fixes\n\n![shot](images/a.png)", "https://github.com/konflic/rscode-linux/releases/", true, |code, _| code.to_owned(), "");
+        assert!(page.contains("<base href=\"https://github.com/konflic/rscode-linux/releases/\" >"));
         assert!(page.contains("max-width: 980px;") && page.contains("padding: 10px 20px;"), "renderBody's and DEFAULT_MARKDOWN_STYLES' rules");
         assert!(!page.contains("${"), "no template placeholder left");
         assert!(page.contains(">RSCode 1.148.0</h1>"));

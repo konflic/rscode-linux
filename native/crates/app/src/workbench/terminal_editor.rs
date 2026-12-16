@@ -212,7 +212,7 @@ impl Workbench {
     /// `TerminalEditorInput.getIcon`: the instance's icon.
     pub(super) fn terminal_editor_icon(&self, editor: &OpenEditor, line_height: f32, foreground: Rgba) -> Option<Div> {
         let instance = self.terminal_view.instance(terminal_editor_id(editor)?)?;
-        self.predefined_file_icon(instance.icon(), line_height, self.terminal_icon_color(instance, foreground))
+        self.predefined_file_icon(&self.terminal_instance_icon_name(instance), line_height, self.terminal_icon_color(instance, foreground))
     }
 
     /// terminalMenus.ts `EditorTitle` navigation: New Terminal (order 0) with terminalEditor.ts's profile dropdown.

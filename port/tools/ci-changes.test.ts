@@ -15,7 +15,7 @@ test('documents skip the Rust and deps jobs', () => {
 });
 
 test('one path outside the docs list runs Rust, while keeping deps off for portable code', () => {
-	for (const path of ['native/crates/app/src/main.rs', 'native/crates/app/src/workbench/walkthrough_part/vs_code_editor_walkthrough.md', 'port/patches/a.md', 'flake.nix', 'new-folder/file']) {
+	for (const path of ['native/crates/app/src/main.rs', 'native/crates/app/src/example.md', 'port/patches/a.md', 'flake.nix', 'new-folder/file']) {
 		expect(changes(['README.md', path])).toEqual({ rust: 'true', deps: 'false' });
 	}
 });

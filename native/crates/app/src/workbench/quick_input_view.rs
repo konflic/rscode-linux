@@ -32,6 +32,11 @@ const TOP: f32 = 6.;
 const TITLE_BAR_HEIGHT: f32 = 35.;
 const ROW_HEIGHT: f32 = 22.;
 const DETAIL_ROW_HEIGHT: f32 = 44.;
+const INPUT_HEIGHT: f32 = 25.;
+const HEADER_TOP: f32 = 6.;
+const HEADER_BOTTOM: f32 = 4.;
+const PROGRESS_HEIGHT: f32 = 2.;
+const LIST_BOTTOM: f32 = 7.;
 /// quickInputList.ts `QuickInputItemDelegate.getHeight` of a `QuickPickSeparatorElement`.
 const HEADER_HEIGHT: f32 = 30.;
 const RADIUS: f32 = 8.;
@@ -377,7 +382,11 @@ impl Workbench {
         (height / DETAIL_ROW_HEIGHT).floor() * DETAIL_ROW_HEIGHT + 6.
     }
 
-    /// The widget, drawn over the workbench at the top center or where it was dragged.
+    fn quick_input_list_limit(&self, window: &Window) -> f32 {
+        self.quick_input_list_max_height(window).min(20. * ROW_HEIGHT)
+    }
+
+    /// Center the full Command Palette so its input stays still as filtering shrinks the list.
     pub(super) fn quick_input_widget(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (input, interactive) = match (self.quick_inputs.current(), self.quick_inputs.closing.as_ref()) {
             (Some(input), _) => (input.clone(), true),
@@ -391,8 +400,13 @@ impl Workbench {
         }
         let viewport = window.viewport_size();
         let width = widget_width(f32::from(viewport.width));
+        let border = if self.theme.color("widget.border").is_some() { 2. } else { 0. };
         let (top, left) = match self.quick_inputs.view_state {
             Some((top, left)) => (top.map_or(TOP, |top| (f32::from(viewport.height) * top).round()), (f32::from(viewport.width) * left.unwrap_or(0.5) - width / 2.).round()),
+            None if input.is_command_palette => {
+                let height = HEADER_TOP + INPUT_HEIGHT + HEADER_BOTTOM + PROGRESS_HEIGHT + self.quick_input_list_limit(window) + LIST_BOTTOM + border;
+                (((f32::from(viewport.height) - height) / 2.).round().max(TOP), ((f32::from(viewport.width) - width - border) / 2.).round())
+            }
             None => (TOP, ((f32::from(viewport.width) - width) / 2.).round()),
         };
         let widget = div()
@@ -403,7 +417,7 @@ impl Workbench {
             .top(px(top))
             .left(px(left))
             // The width is the content box; the 1px border goes outside it.
-            .w(px(width + if self.theme.color("widget.border").is_some() { 2. } else { 0. }))
+            .w(px(width + border))
             .flex()
             .flex_col()
             // cornerRadius.large under Modern UI (roundedCorners.css).
@@ -592,7 +606,9 @@ impl Workbench {
     /// `QuickInputAlignmentContextKey`: `top` or `center` while the widget sits on that snap line and centered across
     /// (`_layout` snaps within 20px), unset at any other position.
     pub(super) fn quick_input_alignment(&self, window: &Window) -> Option<&'static str> {
-        let Some((top, left)) = self.quick_inputs.view_state else { return Some("top") };
+        let Some((top, left)) = self.quick_inputs.view_state else {
+            return Some(if self.quick_inputs.current().is_some_and(|input| input.is_command_palette) { "center" } else { "top" });
+        };
         let viewport = window.viewport_size();
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let widget = widget_width(width);
@@ -679,8 +695,8 @@ impl Workbench {
         div()
             .flex()
             .px(px(6.))
-            .pt(px(6.))
-            .pb(px(4.))
+            .pt(px(HEADER_TOP))
+            .pb(px(HEADER_BOTTOM))
             .when(input.hide_input, |header| header.p(px(0.)))
             // Only the header itself is a drag area, so its children occlude it.
             .cursor_grab()
@@ -777,7 +793,7 @@ impl Workbench {
             .flex_1()
             .cursor_text()
             // 1px borders, 4px padding and the 15px normal line height of 13px text, measured on 1.147.
-            .h(px(25.))
+            .h(px(INPUT_HEIGHT))
             .flex()
             .items_center()
             .rounded(px(4.))
@@ -813,7 +829,7 @@ impl Workbench {
     /// The 2px infinite progress bar.
     fn quick_input_progress(&self, input: &QuickInput) -> AnyElement {
         let shown = self.quick_inputs.busy_shown && self.quick_inputs.busy.as_ref().is_some_and(|(id, _)| *id == input.id);
-        let bar = div().relative().h(px(2.)).overflow_hidden();
+        let bar = div().relative().h(px(PROGRESS_HEIGHT)).overflow_hidden();
         if !shown {
             return bar.into_any_element();
         }
@@ -823,7 +839,7 @@ impl Workbench {
     /// `.quick-input-list`: the visible rows, at most the layout's height, with 7px below them.
     fn quick_input_list(&mut self, input: &QuickInput, interactive: bool, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let heights: Vec<f32> = input.order.iter().map(|row| row_height(&input.rows[*row])).collect();
-        let height = heights.iter().sum::<f32>().min(self.quick_input_list_max_height(window)).min(20. * ROW_HEIGHT);
+        let height = heights.iter().sum::<f32>().min(self.quick_input_list_limit(window));
         let inputs = &mut self.quick_inputs;
         let focused_position = input.focused.and_then(|row| input.order.iter().position(|shown| *shown == row));
         let same_input = inputs.listed.0 == Some(input.id);
@@ -861,7 +877,7 @@ impl Workbench {
             }
             row_top += row_height;
         }
-        let cover = padding_empty.then(|| div().absolute().left_0().right_0().bottom_0().h(px(7.)).bg(self.color("quickInput.background")));
+        let cover = padding_empty.then(|| div().absolute().left_0().right_0().bottom_0().h(px(LIST_BOTTOM)).bg(self.color("quickInput.background")));
         // The list clamps a reveal past its end as it lays out, after this render read the scroll.
         let list_state = self.quick_inputs.list.clone();
         let follow_scroll = canvas(|_, _, _| (), move |_, _, window, cx| {
@@ -870,7 +886,7 @@ impl Workbench {
             }
         });
         // .monaco-scrollable-element: 6px on the sides.
-        let rows = div().relative().h(px(height + 7.)).px(px(6.)).child(rows).children(cover).child(follow_scroll).child(self.list_scroll_layer(super::list_scroll::ListId::QuickInput, cx));
+        let rows = div().relative().h(px(height + LIST_BOTTOM)).px(px(6.)).child(rows).children(cover).child(follow_scroll).child(self.list_scroll_layer(super::list_scroll::ListId::QuickInput, cx));
         // quickInput.css `.quick-input-list`: line-height 22px.
         div().line_height(px(22.)).when(input.hide_input, |list| list.mt(px(4.)).pb(px(4.))).child(rows)
     }

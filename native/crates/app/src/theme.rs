@@ -14,7 +14,7 @@ use crate::semantic_tokens::{SemanticTheme, SemanticTokenRule, TokenClassificati
 
 mod debug_colors;
 mod notebook_colors;
-mod welcome_colors;
+mod quote_colors;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ThemeKind {
@@ -852,7 +852,7 @@ fn registry_default(key: &str, kind: ThemeKind) -> ColorValue {
             ThemeKind::HighContrastLight => hc_light,
         });
     }
-    if let Some([dark, light, hc, hc_light]) = debug_colors::debug_default(key).or_else(|| welcome_colors::welcome_default(key)).or_else(|| notebook_colors::notebook_default(key)) {
+    if let Some([dark, light, hc, hc_light]) = debug_colors::debug_default(key).or_else(|| quote_colors::quote_default(key)).or_else(|| notebook_colors::notebook_default(key)) {
         return match kind {
             ThemeKind::Dark => dark,
             ThemeKind::Light => light,

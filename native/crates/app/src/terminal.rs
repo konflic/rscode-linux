@@ -40,6 +40,10 @@ use serde_json::json;
 use self::pty::{Pty, PtyEvent};
 use self::shell_integration::{BufferPoint, ShellEvent, ShellIntegration};
 
+/// Symbols-only Nerd Font v3.4.0, shared by every terminal in the process.
+pub const SYMBOLS_FONT: &[u8] = include_bytes!("../../../../port/fonts/SymbolsNerdFontMono-Regular.ttf");
+pub const SYMBOLS_FAMILY: &str = "Symbols Nerd Font Mono";
+
 /// What a terminal launches (terminal.ts `IShellLaunchConfig`, resolved).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShellLaunchConfig {

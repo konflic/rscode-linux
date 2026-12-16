@@ -100,8 +100,7 @@ mod proxy_auth;
 mod user_activity;
 mod process_explorer;
 mod views_welcome;
-mod welcome_page;
-pub mod walkthrough_part;
+mod startup_editor;
 mod hover;
 pub(crate) mod host_requests;
 mod input_box_view;
@@ -400,8 +399,6 @@ pub struct Workbench {
     update_state: crate::update::State,
     update_title_bar: update_title_bar::UpdateTitleBar,
     user_activity: user_activity::UserActivity,
-    welcome: welcome_page::WelcomePage,
-    playground: walkthrough_part::Playground,
     /// Context keys set with the `setContext` command.
     context_keys: HashMap<String, Value>,
     pub output: crate::output::Output,
@@ -709,7 +706,6 @@ impl Render for Workbench {
         self.update_metered_connection(cx);
         self.check_relaunch_settings(window, cx);
         self.sync_update_settings(cx);
-        self.welcome_page_frame(window, cx);
         self.follow_customize_layout(window, cx);
         let viewport = window.viewport_size();
         let window_border = self.theme.color("window.activeBorder");
@@ -858,8 +854,6 @@ impl Workbench {
             update_state: crate::update::State::Uninitialized,
             update_title_bar: Default::default(),
             user_activity: Default::default(),
-            welcome: Default::default(),
-            playground: Default::default(),
             context_keys: HashMap::new(),
             output: Default::default(),
             output_view: output_view::OutputView::new(cx),
@@ -1195,8 +1189,6 @@ impl Workbench {
         workbench.register_move_view_actions();
         workbench.register_workspace_recommendations_commands();
         workbench.register_new_file_commands();
-        workbench.register_welcome_page_commands();
-        workbench.register_playground_commands();
         workbench.register_process_explorer_commands();
         workbench.register_auxiliary_window_commands();
         workbench.register_debug_commands();
@@ -1359,7 +1351,6 @@ impl Workbench {
         self.init_notebook_variables_view(None, cx);
         self.notebook_variables_editor_changed(cx);
         self.drop_closed_search_editors();
-        self.drop_closed_playground();
         self.sync_terminal_editors(cx);
         self.sync_preferences_editors(cx);
         self.load_search_editor_widget();

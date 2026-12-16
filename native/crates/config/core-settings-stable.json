@@ -133,7 +133,7 @@
   },
   "chat.levelUp.enabled": {
     "default": false,
-    "description": "Controls whether Level Up with Copilot, a guide to techniques for working with agents, replaces the Copilot walkthrough on the Welcome page and shows in the Copilot status dashboard.",
+    "description": "Controls whether Level Up with Copilot, a guide to techniques for working with agents, appears in the Copilot status dashboard.",
     "experiment": {
       "mode": "auto"
     },

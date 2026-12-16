@@ -20,6 +20,14 @@ On Linux, Ctrl+Click opens links and Alt+Click adds cursors. Setting `editor.mul
 
 The workbench zoom commands change terminal text when the terminal has focus and editor text otherwise. Each keeps its own zoom level relative to the configured font size. The application stores both levels globally and restores them across restarts. A reset removes only the focused level. Zooming leaves user and project font settings unchanged.
 
+The terminal uses the selected font for cell measurements and gives it first choice of glyphs. Non-ASCII rows can fall back to [Symbols Nerd Font Mono 3.4.0](https://github.com/ryanoasis/nerd-fonts/tree/v3.4.0/patched-fonts/NerdFontsSymbolsOnly), embedded from `port/fonts` with its [license](fonts/LICENSE-Nerd-Fonts.txt) included in Linux packages. Terminal tabs resolve profile icons and fall back to `terminal.integrated.tabs.defaultIcon`. Linux defaults `terminal.integrated.tabs.showActions` to `always` so Split and Kill remain available with multiple tabs.
+
+The Command Palette opens in the center of the active window. Its input stays in place as filtering shrinks the list. Quick Open and other pickers still open near the top. An explicit saved position takes precedence for all pickers.
+
+Process Explorer draws the same controls and resize edges as the main window when Wayland uses client decorations. Closing it saves its own window bounds and leaves the workbench open.
+
+The startup editor defaults to `none`. Old Welcome settings also leave the editor area empty. The README, untitled file and terminal options remain available. The workbench no longer tracks guided tours or restores tutorial editors. Explicit update actions use the fork’s releases and Debian version. Help has no release notes link.
+
 Linux defaults `workbench.modernUIFrostedGlass` to false for solid menus, the Command Palette and other pop-ups. Users can turn the effect back on in Settings.
 
 RSCode has one global user configuration. The default preferences directory is `~/.vscode/User/`. On the first run, `native/crates/app/src/user_paths.rs` copies missing preferences from the previous default user directory and preserves existing files. Named profiles stay on disk and are no longer selected. An explicit `--user-data-dir` keeps its own User directory.

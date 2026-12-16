@@ -23,7 +23,7 @@ impl Workbench {
             for (terminal_index, &id) in group.iter().enumerate() {
                 let Some(instance) = self.terminal_view.instance(id) else { continue };
                 let index = if group.len() > 1 { format!("{}.{}", group_index + 1, terminal_index + 1) } else { format!("{}", group_index + 1) };
-                let icon = instance.icon();
+                let icon = self.terminal_instance_icon_name(instance);
                 let label = format!("$({icon}) {index}: {}", instance.title());
                 let Some(highlights) = matches_fuzzy_icon_aware(filter, &parse_label_with_icons(&label)) else { continue };
                 let buttons = vec![button(RENAME_BUTTON, "edit", "Rename Terminal"), button(KILL_BUTTON, "trash", "Kill Terminal")];

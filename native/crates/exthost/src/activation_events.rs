@@ -24,7 +24,6 @@ const GENERATORS: &[(&str, fn(&Value, &mut Vec<String>))] = &[
     ("taskDefinitions", |contrib, events| prefixed(events, "onTaskType", contrib.get("type"))),
     ("debugVisualizers", |contrib, events| prefixed(events, "onDebugVisualizer", contrib.get("id"))),
     ("customEditors", |contrib, events| prefixed(events, "onCustomEditor", contrib.get("viewType"))),
-    ("walkthroughs", |contrib, events| prefixed(events, "onWalkthrough", contrib.get("id"))),
     // terminalQuickFixService.ts and terminal.ts yield without checking the id.
     ("terminalQuickFixes", |contrib, events| events.push(format!("onTerminalQuickFixRequest:{}", js_string(contrib.get("id"))))),
     ("terminal", |contrib, events| {

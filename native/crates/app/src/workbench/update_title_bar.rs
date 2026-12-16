@@ -219,7 +219,7 @@ impl Workbench {
 
     /// The button bar: Release Notes for the update's version, else the running one's, then the state's action.
     fn update_tooltip_buttons(&self) -> Vec<(&'static str, &'static str, Vec<Value>)> {
-        let version = update_of(&self.update_state).map_or_else(crate::product::display_version, |update| update.product_version.clone());
+        let version = update_of(&self.update_state).map_or_else(super::release_notes::installed_version, |update| update.product_version.clone());
         let mut buttons = Vec::new();
         if !version.is_empty() {
             buttons.push(("Release Notes", "update.showCurrentReleaseNotes", vec![json!(version)]));

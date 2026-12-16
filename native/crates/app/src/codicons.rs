@@ -34,11 +34,28 @@ const DERIVED: [(&str, &str); 24] = [
 /// The SVG for a codicon name. codiconsLibrary.ts registers aliases (`plus`, `gist-new`) under the code point of
 /// another icon, and src/icons ships one file per code point; mapping.json lists the names of each code point.
 pub fn svg_path(app_root: &Path, name: &str) -> PathBuf {
-    static ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
     let icons = app_root.join("node_modules/@vscode/codicons/src/icons");
-    let aliases = ALIASES.get_or_init(|| read_aliases(&app_root.join("node_modules/@vscode/codicons/src/template/mapping.json"), &icons));
-    let name = DERIVED.iter().find(|(derived, _)| *derived == name).map_or(name, |(_, glyph)| glyph);
-    icons.join(format!("{}.svg", aliases.get(name).map_or(name, String::as_str)))
+    let name = glyph_name(name);
+    icons.join(format!("{}.svg", aliases(app_root).get(name).map_or(name, String::as_str)))
+}
+
+fn glyph_name(name: &str) -> &str {
+    DERIVED.iter().find(|(derived, _)| *derived == name).map_or(name, |(_, glyph)| glyph)
+}
+
+fn aliases(app_root: &Path) -> &'static HashMap<String, String> {
+    static ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    ALIASES.get_or_init(|| {
+        let src = app_root.join("node_modules/@vscode/codicons/src");
+        read_aliases(&src.join("template/mapping.json"), &src.join("icons"))
+    })
+}
+
+/// Check the cached mapping instead of probing the filesystem when drawing a tab.
+pub fn available(app_root: &Path, id: &str) -> bool {
+    let ids = icon_ids(id);
+    let name = crate::symbol_icons::svg_name(ids.last().expect("starts with id"));
+    aliases(app_root).contains_key(glyph_name(name))
 }
 
 /// iconRegistry.ts `_resolveIconDefinition`'s walk: `id`, then each registered default after it, ending at a codicon
@@ -60,9 +77,7 @@ fn read_aliases(mapping: &Path, icons: &Path) -> HashMap<String, String> {
     for names in groups.into_values() {
         let Some(file) = names.iter().find(|name| icons.join(format!("{name}.svg")).exists()) else { continue };
         for name in &names {
-            if name != file {
-                aliases.insert(name.clone(), file.clone());
-            }
+            aliases.insert(name.clone(), file.clone());
         }
     }
     aliases

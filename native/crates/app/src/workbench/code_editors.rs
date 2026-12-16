@@ -1,5 +1,4 @@
-//! Several code editors in one group (a diff's sides, a multi diff's file sides, a notebook's cells, the playground's
-//! snippets), each its own
+//! Several code editors in one group (a diff's sides, a multi diff's file sides, a notebook's cells), each its own
 //! `OpenEditor`. The focused one owns the group's viewport and text area cells; the others keep theirs here and draw
 //! swapped in (`with_code_editor`) before the tab's body, which places them with `code_editor_area`.
 
@@ -31,7 +30,7 @@ pub(super) struct CodeEditors {
 }
 
 /// A code editor of a group: the one of its text editor pane, whose models change with the tab; a diff or a merge
-/// editor pane's; or one a tab stacks (a multi diff file side, a notebook cell, a playground snippet), by model id.
+/// editor pane's; or one a tab stacks (a multi diff file side, a notebook cell), by model id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Instance {
     Text,

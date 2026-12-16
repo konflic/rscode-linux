@@ -6,6 +6,9 @@
 	"linuxDesktopName": "com.rokartur.rscode",
 	"linuxIconName": "rscode",
 	"urlProtocol": "rscode",
+	"licenseUrl": "https://github.com/konflic/rscode-linux/blob/main/LICENSE.txt",
+	"reportIssueUrl": "https://github.com/konflic/rscode-linux/issues/new",
+	"downloadUrl": "https://github.com/konflic/rscode-linux/releases/latest",
 	"release": 1,
 	"extensionEnabledApiProposals": {
 		"mrleemurray.theme-2026": [

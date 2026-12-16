@@ -412,20 +412,3 @@ fn use_modal_all_reveals_an_opened_editor_in_its_group_unless_an_index_is_given(
     });
     std::fs::remove_dir_all(dir).unwrap();
 }
-
-/// editorGroupFinder.ts `handleModalEditorPart`: the Welcome page opened over the Workspace Trust editor closes the
-/// modal and opens in the main part, without breadcrumbs (its `walkThrough` resource has no file system provider).
-#[gpui::test]
-fn the_welcome_page_opened_over_a_modal_opens_in_the_main_part(cx: &mut TestAppContext) {
-    let (workbench, cx, dir) = preferences_window(cx, "welcome-over-modal");
-    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.trust.manage", vec![], window, cx)));
-    cx.run_until_parked();
-    workbench.read_with(cx, |workbench, _| assert_eq!(workbench.editors.id, MODAL_GROUP));
-    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.action.openWalkthrough", vec![], window, cx)));
-    cx.run_until_parked();
-    workbench.read_with(cx, |workbench, _| {
-        assert!(!workbench.modal_group_open());
-        assert_eq!(workbench.editors.active().unwrap().document().scheme, crate::workbench::welcome_page::WALKTHROUGH_SCHEME);
-    });
-    std::fs::remove_dir_all(dir).unwrap();
-}

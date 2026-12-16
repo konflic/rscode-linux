@@ -3,6 +3,50 @@ use gpui::{FontWeight, px, size};
 use std::path::Path;
 
 #[test]
+fn the_bundled_terminal_font_covers_powerline_and_nerd_font_symbols() {
+    let font = ttf_parser::Face::parse(crate::terminal::SYMBOLS_FONT, 0).unwrap();
+    assert!(font.names().into_iter().any(|name| name.to_string().as_deref() == Some(crate::terminal::SYMBOLS_FAMILY)));
+    for ch in ['\u{e0a0}', '\u{e0b0}', '\u{e0b2}', '\u{f09b}', '\u{f115}', '\u{e7a8}', '\u{f0001}'] {
+        assert!(font.glyph_index(ch).is_some(), "{ch:?}");
+    }
+}
+
+#[gpui::test]
+fn terminal_tabs_resolve_profile_icons_and_fall_back_to_the_configured_default(cx: &mut gpui::TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("rscode-terminal-icons-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let (workbench, cx) = workbench_with_terminals(1, cx);
+    workbench.update(cx, |workbench, cx| {
+        assert_eq!(workbench.terminal_icon_name(Some("missing-icon")), "terminal");
+        assert_eq!(workbench.terminal_icon_name(Some("$(rocket)")), "rocket");
+        assert_eq!(workbench.terminal_icon_name(Some("plus")), "plus");
+        let mut settings = config::service::Settings::load(config::registry::Registry::with_extensions(&[]), dir.join("User"), None);
+        settings.update_value_derived("terminal.integrated.tabs.defaultIcon", Some(&serde_json::json!("terminal-bash"))).unwrap();
+        *workbench.settings.lock().unwrap() = settings;
+        assert_eq!(workbench.terminal_icon_name(None), "terminal-bash");
+        workbench.terminal_view.active_instance_mut().unwrap().launch.icon = Some("unknown-icon".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("codicon-terminal-bash").is_some());
+    workbench.update_in(cx, |workbench, window, cx| {
+        workbench.execute_command("workbench.action.terminal.new", Vec::new(), window, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("terminal-tabs").is_some());
+    for name in ["terminal-new", "terminal-new-profile", "terminal-split", "terminal-kill", "terminal-more"] {
+        assert!(cx.debug_bounds(name).is_some(), "{name}");
+    }
+    workbench.update(cx, |workbench, cx| {
+        workbench.settings.lock().unwrap().update_value_derived("terminal.integrated.tabs.showActions", Some(&serde_json::json!("never"))).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("terminal-split").is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn terminal_grid_skips_only_blanks_without_overlays_or_styling() {
     use super::grid::skip_blank;
     use ghostty_vt::{Cell, Color, Flags};

@@ -1,5 +1,5 @@
 //! workbench/contrib/markdown markdownDocumentRenderer.ts `renderMarkdownDocument`: GitHub markdown as the
-//! document HTML of the extension editor and the walkthroughs, with heading ids (markedGfmHeadingIdPlugin.ts) and
+//! document HTML of the extension editor, with heading ids (markedGfmHeadingIdPlugin.ts) and
 //! the sanitizer's link and media rules (domSanitize.ts `hookDomPurifyHrefAndSrcSanitizer`) and code blocks
 //! highlighted as `MarkedHighlight` does. pulldown-cmark stands in for marked.
 
@@ -7,6 +7,16 @@ use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd,
 
 use crate::languages::Languages;
 use crate::theme::Theme;
+
+impl super::Workbench {
+    pub(super) fn tokens_css(&self) -> String {
+        let mut css = String::new();
+        for (index, color) in self.theme.tokens.color_map().iter().enumerate().skip(1) {
+            css += &format!(".mtk{index} {{ color: {color}; }}\n");
+        }
+        css + ".mtki { font-style: italic; }\n.mtkb { font-weight: bold; }\n.mtku { text-decoration: underline; text-underline-position: under; }\n.mtks { text-decoration: line-through; }\n.mtks.mtku { text-decoration: underline line-through; text-underline-position: under; }"
+    }
+}
 
 /// `MarkdownDocumentSanitizerConfig`: the protocols links and images may use, `None` for any (`override: '*'`).
 pub struct Sanitizer {

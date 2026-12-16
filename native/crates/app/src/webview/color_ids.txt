@@ -952,14 +952,6 @@ tree.inactiveIndentGuidesStroke
 tree.indentGuidesStroke
 tree.tableColumnsBorder
 tree.tableOddRowsBackground
-walkThrough.embeddedEditorBackground
-walkthrough.stepTitle.foreground
-welcomePage.background
-welcomePage.progress.background
-welcomePage.progress.foreground
-welcomePage.tileBackground
-welcomePage.tileBorder
-welcomePage.tileHoverBackground
 widget.border
 widget.shadow
 window.activeBorder

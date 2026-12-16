@@ -1162,17 +1162,16 @@ impl Workbench {
                 entries.push(Entry::Item(match &pick {
                     ProfilePick::Shell(profile) => Item {
                         handle,
-                        label: format!("$({}) {}", profile.icon.as_deref().unwrap_or("terminal"), profile.name),
+                        label: format!("$({}) {}", self.terminal_icon_name(profile.icon.as_deref()), profile.name),
                         description: Some(profile_description(profile)),
                         buttons: vec![Button { handle: 0, codicon: Some("gear".into()), tooltip: Some("Configure Terminal Profile".into()), ..Button::default() }],
                         ..Item::default()
                     },
-                    // `ThemeIcon.fromString` for `$(id)`, else `fromId`; an id with no icon falls back to `terminal`.
-                    ProfilePick::Contributed(profile) => {
-                        let icon = profile.icon.as_deref().map(|icon| icon.strip_prefix("$(").and_then(|icon| icon.strip_suffix(')')).unwrap_or(icon));
-                        let icon = icon.filter(|icon| crate::codicons::svg_path(&self.app_root, icon).exists()).unwrap_or("terminal");
-                        Item { handle, label: format!("$({icon}) {}", profile.title), ..Item::default() }
-                    }
+                    ProfilePick::Contributed(profile) => Item {
+                        handle,
+                        label: format!("$({}) {}", self.terminal_icon_name(profile.icon.as_deref()), profile.title),
+                        ..Item::default()
+                    },
                 }));
                 picks.push(pick);
             }
@@ -1426,13 +1425,14 @@ impl Workbench {
         // `tabs.showActiveTerminal` and `tabs.showActions` (`shouldShowViewInlineActions`) over the group count.
         let tabs_enabled = self.setting("terminal.integrated.tabs.enabled") == true;
         let single_group = self.terminal_view.groups.len() == 1;
-        let shown_for = |key: &str| match self.setting(key).as_str() {
+        let shown_for = |value: &Value| match value.as_str() {
             Some("always") => true,
             Some("singleTerminal" | "singleTerminalOrNarrow" | "singleGroup") => single_group,
             _ => false,
         };
-        let show_active_terminal = tabs_enabled && shown_for("terminal.integrated.tabs.showActiveTerminal");
-        let show_inline_actions = self.setting("terminal.integrated.tabs.hideCondition") != "never" && (!tabs_enabled || shown_for("terminal.integrated.tabs.showActions"));
+        let show_active_terminal = tabs_enabled && shown_for(&self.setting("terminal.integrated.tabs.showActiveTerminal"));
+        let actions = self.setting("terminal.integrated.tabs.showActions");
+        let show_inline_actions = actions == "always" || (self.setting("terminal.integrated.tabs.hideCondition") != "never" && (!tabs_enabled || shown_for(&actions)));
         let active = self.terminal_view.group_active_instance_id().and_then(|id| self.terminal_view.instance(id));
         let foreground = self.foreground_or("icon.foreground");
         // `getSingleTabLabel`: `$(icon) title`, then the primary status's icon; the label takes its severity's color. The
@@ -1485,14 +1485,29 @@ impl Workbench {
             .child(div().w(px(35.)).flex_none().flex().items_center().child(self.action_bar_item(TERMINAL_VIEW_ID, "new", self.search_action("add", "workbench.action.terminal.new", true, cx).debug_selector(|| "terminal-new".into()), cx)).child(self.action_bar_item(TERMINAL_VIEW_ID, "new-profile", self.terminal_profile_chevron(foreground, Vec::new(), cx).debug_selector(|| "terminal-new-profile".into()), cx)))
             .when(show_inline_actions, |actions| {
                 let split = self.turned_action("split-horizontal", self.panel_title_icon_turns(), "workbench.action.terminal.split", true, cx).debug_selector(|| "terminal-split".into());
-                actions.child(self.action_bar_item(TERMINAL_VIEW_ID, "split", split, cx)).child(self.action_bar_item(TERMINAL_VIEW_ID, "kill", self.search_action("trash", "workbench.action.terminal.kill", true, cx), cx))
+                actions.child(self.action_bar_item(TERMINAL_VIEW_ID, "split", split, cx)).child(self.action_bar_item(TERMINAL_VIEW_ID, "kill", self.search_action("trash", "workbench.action.terminal.kill", true, cx).debug_selector(|| "terminal-kill".into()), cx))
             })
             .child(self.action_bar_item(TERMINAL_VIEW_ID, "more", self.terminal_more_actions(foreground, cx).debug_selector(|| "terminal-more".into()), cx))
     }
 
+    /// Profiles can supply a plain codicon id or a ThemeIcon string. Never send an unknown id to the SVG loader.
+    fn terminal_icon_name(&self, icon: Option<&str>) -> String {
+        let resolve = |id: &str| {
+            let id = id.strip_prefix("$(").and_then(|id| id.strip_suffix(')')).unwrap_or(id);
+            crate::codicons::available(&self.app_root, id).then(|| id.to_owned())
+        };
+        icon.and_then(resolve)
+            .or_else(|| self.setting("terminal.integrated.tabs.defaultIcon").as_str().and_then(resolve))
+            .unwrap_or_else(|| "terminal".into())
+    }
+
+    pub(super) fn terminal_instance_icon_name(&self, instance: &TerminalInstance) -> String {
+        self.terminal_icon_name(instance.user_icon.as_deref().or(instance.launch.icon.as_deref()))
+    }
+
     /// terminalIcon.ts: the instance's codicon (`terminal` without one) in its `color` (`getColorClass`).
     pub(super) fn terminal_instance_icon(&self, instance: &TerminalInstance, foreground: gpui::Rgba) -> Div {
-        self.icon(instance.icon(), 16., 16., self.terminal_icon_color(instance, foreground))
+        self.icon(&self.terminal_instance_icon_name(instance), 16., 16., self.terminal_icon_color(instance, foreground))
     }
 
     /// terminalIcon.ts `getColorClass`: the tab color, else the label's.

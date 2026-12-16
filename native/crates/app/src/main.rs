@@ -90,7 +90,6 @@ mod ps;
 mod product;
 mod update;
 mod timer;
-mod walkthroughs;
 mod policy;
 mod quick_input;
 mod recently_opened;
@@ -247,6 +246,7 @@ fn main() -> anyhow::Result<()> {
     let app = AppState { args: window_args, runtime, user_data, app_root, builtins, user_extensions_folder: extensions_folder, shared_storage };
     let startup = WindowRequest { workspace, files, development, host_debug: ExtensionHostDebug::from_args(&args), open_url, screenshot, screenshot_keys, screenshot_input, export_default_keybindings, cli_session, ..WindowRequest::default() };
     let application = gpui::Application::with_platform(gpui_platform_linux::current_platform(false));
+    application.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(terminal::SYMBOLS_FONT)])?;
     // A click on the Dock icon without a window opens an empty one, as `app.on('activate')` does in app.ts.
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
@@ -622,7 +622,7 @@ pub(crate) fn open_window(request: WindowRequest, cx: &mut App) -> anyhow::Resul
                     workbench.restore_auxiliary_windows(cx);
                 }
                 workbench.revive_terminals(window, cx);
-                workbench.run_startup_page(args.iter().any(|arg| arg == "--skip-welcome"), window, cx);
+                workbench.open_startup_editor(args.iter().any(|arg| arg == "--skip-welcome"), window, cx);
                 workbench.show_release_notes_after_update(args.iter().any(|arg| arg == "--skip-release-notes"), window, cx);
                 perf::set_startup_editors(workbench.visible_editor_ids());
                 perf::mark("code/didRestoreEditors");

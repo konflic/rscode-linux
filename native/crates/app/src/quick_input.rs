@@ -216,6 +216,7 @@ pub struct QuickInput {
     pub value_selection: Option<(usize, usize)>,
     pub can_select_many: bool,
     pub can_accept_in_background: bool,
+    pub is_command_palette: bool,
     /// `ok`: `None` is `'default'` (the OK button shows with `can_select_many`), `Some` shows or hides it.
     pub ok: Option<bool>,
     /// `okLabel`, "OK" when unset.
@@ -285,6 +286,7 @@ impl QuickInput {
             value_selection: None,
             can_select_many: false,
             can_accept_in_background: false,
+            is_command_palette: false,
             ok: None,
             ok_label: None,
             custom_label: None,

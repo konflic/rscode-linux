@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Only operate on the staged application, including when repackaging a prebuilt runtime.
+set -euo pipefail
+app=${1:?expected a staged resources/app directory}
+[[ -f "$app/product.json" && -d "$app/extensions" && -d "$app/node_modules" ]] || exit 1
+# Keep the English fallback messages in package.nls.json and bundle.l10n.json.
+find "$app/extensions" -mindepth 1 -maxdepth 1 -type d \( -name 'language-pack-*' -o -name 'vscode-language-pack-*' \) -exec rm -r -- {} +
+find "$app" -type f \( -name 'package.nls.*.json' -o -name 'bundle.l10n.*.json' -o -path '*/typescript/lib/*/diagnosticMessages.generated.json' \) ! -name '*.en.json' -delete
+
+# The bundled TypeScript extension still ships the retired Node.js tour.
+ts="$app/extensions/typescript-language-features"
+if [[ -f "$ts/package.json" ]]; then
+  jq 'del(.activationEvents[]? | select(. == "onWalkthrough:nodejsWelcome"))' "$ts/package.json" >"$ts/package.json.tmp"
+  mv "$ts/package.json.tmp" "$ts/package.json"
+  rm -rf -- "$ts/resources/walkthroughs"
+fi

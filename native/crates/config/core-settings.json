@@ -24695,152 +24695,6 @@
 		"scope": 4,
 		"restricted": false
 	},
-	"chat.welcomePage.signIn.enabled": {
-		"type": "boolean",
-		"description": "Controls whether the Welcome page shows a GitHub sign-in button instead of the Agents window button when signed out.",
-		"default": true,
-		"tags": [
-			"experimental",
-			"onExP"
-		],
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "chatSidebar",
-			"title": "Chat"
-		},
-		"scope": 4,
-		"restricted": false
-	},
-	"chat.welcomePage.signIn.style": {
-		"type": "string",
-		"enum": [
-			"button",
-			"copilotCard",
-			"githubCard",
-			"compactCard",
-			"modelsCard",
-			"githubModelsCard",
-			"copilotModelsCard",
-			"compactModelsCard"
-		],
-		"enumDescriptions": [
-			"Show a sign-in button.",
-			"Show a card that lists what GitHub Copilot does, with a sign-in button.",
-			"Show a card that lists what working with GitHub brings, such as pull requests, issues and GitHub Copilot, with a sign-in button.",
-			"Show a card that sums up what signing in brings in one sentence, with a sign-in button.",
-			"Show a card that leads with the AI models that GitHub Copilot offers, then agents and GitHub, with a sign-in button.",
-			"Show a card that lists what working with GitHub brings, including GitHub Copilot with the AI models it offers, with a sign-in button.",
-			"Show a card that lists what GitHub Copilot does, including the AI models it offers, with a sign-in button.",
-			"Show a card that sums up what signing in brings in one sentence, including the AI models that GitHub Copilot offers, with a sign-in button."
-		],
-		"markdownDescription": "Controls how the Welcome page asks you to sign in with GitHub when signed out. Applies only while `#chat.welcomePage.signIn.enabled#` is enabled.",
-		"default": "button",
-		"tags": [
-			"advanced",
-			"experimental",
-			"onExP"
-		],
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "chatSidebar",
-			"title": "Chat"
-		},
-		"scope": 4,
-		"restricted": false
-	},
-	"chat.welcomePage.agentsWindowGraphic": {
-		"type": "string",
-		"enum": [
-			"none",
-			"windowComparison",
-			"banner"
-		],
-		"enumDescriptions": [
-			"Show no graphic.",
-			"Show the editor window and the Agents window side by side, above the Agents window button.",
-			"Show a banner at the top of the page that describes the Agents window next to a picture of it, with a button that opens it."
-		],
-		"description": "Controls which graphic explains the Agents window on the Welcome page. Graphics are only shown when signed in.",
-		"default": "banner",
-		"tags": [
-			"experimental",
-			"onExP"
-		],
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "chatSidebar",
-			"title": "Chat"
-		},
-		"scope": 4,
-		"restricted": false
-	},
-	"chat.welcomePage.agentsWindowSectionStyle": {
-		"type": "string",
-		"enum": [
-			"none",
-			"card",
-			"outline",
-			"tint",
-			"band",
-			"separator"
-		],
-		"enumDescriptions": [
-			"Don't set the section apart.",
-			"Show the section on a subtle surface, like the walkthrough tiles.",
-			"Outline the section with a subtle border.",
-			"Show the section on a surface tinted with the accent color.",
-			"Show the section on a subtle surface across the width of the page's content.",
-			"Separate the section from the rest of the page with lines above and below it."
-		],
-		"markdownDescription": "Controls how the Agents window graphic, its captions and the Agents window button are set apart from the rest of the Welcome page. Applies only while `#chat.welcomePage.agentsWindowGraphic#` is `windowComparison`.",
-		"default": "outline",
-		"tags": [
-			"experimental",
-			"onExP"
-		],
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "chatSidebar",
-			"title": "Chat"
-		},
-		"scope": 4,
-		"restricted": false
-	},
-	"chat.welcomePage.cardSurface": {
-		"type": "string",
-		"enum": [
-			"neutral",
-			"tint"
-		],
-		"enumDescriptions": [
-			"Show the cards on a neutral surface, like the walkthrough tiles.",
-			"Show the cards on a surface tinted with the accent color."
-		],
-		"markdownDescription": "Controls the surface of the Welcome page's cards that promote a feature: the Agents window banner, shown while `#chat.welcomePage.agentsWindowGraphic#` is `banner`, and the sign-in cards, shown while `#chat.welcomePage.signIn.style#` is a card.",
-		"default": "neutral",
-		"tags": [
-			"advanced",
-			"experimental",
-			"onExP"
-		],
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "chatSidebar",
-			"title": "Chat"
-		},
-		"scope": 4,
-		"restricted": false
-	},
 	"chat.titleBar.openInAgentsWindow.enabled": {
 		"type": "boolean",
 		"description": "Controls whether the Open in Agents Window button is shown in the title bar.",
@@ -25530,7 +25384,7 @@
 		"type": "boolean",
 		"default": true,
 		"scope": 1,
-		"description": "Controls whether Level Up with Copilot, a guide to techniques for working with agents, replaces the Copilot walkthrough on the Welcome page and shows in the Copilot status dashboard.",
+		"description": "Controls whether Level Up with Copilot, a guide to techniques for working with agents, appears in the Copilot status dashboard.",
 		"tags": [
 			"experimental",
 			"advanced",
@@ -64053,38 +63907,22 @@
 		},
 		"restricted": false
 	},
-	"workbench.welcomePage.walkthroughs.openOnInstall": {
-		"scope": 2,
-		"type": "boolean",
-		"default": true,
-		"description": "When enabled, an extension's walkthrough will open upon install of the extension.",
-		"section": {
-			"id": "workbench",
-			"title": "Workbench",
-			"order": 7
-		},
-		"restricted": false
-	},
 	"workbench.startupEditor": {
 		"scope": 5,
 		"type": "string",
 		"enum": [
 			"none",
-			"welcomePage",
 			"readme",
 			"newUntitledFile",
-			"welcomePageInEmptyWorkbench",
 			"terminal"
 		],
 		"enumDescriptions": [
 			"Start without an editor.",
-			"Open the Welcome page, with content to aid in getting started with VS Code and extensions.",
-			"Open the README when opening a folder that contains one, fallback to 'welcomePage' otherwise. Note: This is only observed as a global configuration, it will be ignored if set in a workspace or folder configuration.",
+			"Open the README if the folder contains one. Otherwise, start without an editor.",
 			"Open a new untitled text file (only applies when opening an empty window).",
-			"Open the Welcome page when opening an empty workbench.",
 			"Open a new terminal in the editor area."
 		],
-		"default": "welcomePage",
+		"default": "none",
 		"description": "Controls which editor is shown at startup, if none are restored from the previous session.",
 		"experiment": {
 			"mode": "auto"
@@ -64102,38 +63940,6 @@
 		"tags": [
 			"onExP"
 		]
-	},
-	"workbench.welcomePage.preferReducedMotion": {
-		"deprecationMessage": "Deprecated, use the global `workbench.reduceMotion`.",
-		"scope": 1,
-		"type": "boolean",
-		"default": false,
-		"description": "When enabled, reduce motion in welcome page.",
-		"section": {
-			"id": "workbench",
-			"title": "Workbench",
-			"order": 7
-		},
-		"restricted": false
-	},
-	"workbench.welcomePage.experimentalOnboarding": {
-		"scope": 1,
-		"type": "boolean",
-		"default": true,
-		"tags": [
-			"experimental",
-			"onExP"
-		],
-		"description": "When enabled, show the new onboarding experience instead of the classic walkthrough on first launch.",
-		"experiment": {
-			"mode": "auto"
-		},
-		"section": {
-			"id": "workbench",
-			"title": "Workbench",
-			"order": 7
-		},
-		"restricted": false
 	},
 	"onboarding.enabled": {
 		"type": "boolean",
@@ -65174,20 +64980,6 @@
 	},
 	"accessibility.verbosity.debug": {
 		"description": "Provide information about how to access the debug console accessibility help dialog when the debug console or run and debug viewlet is focused. Note that a reload of the window is required for this to take effect.",
-		"type": "boolean",
-		"default": true,
-		"tags": [
-			"accessibility"
-		],
-		"section": {
-			"id": "accessibility",
-			"title": "Accessibility"
-		},
-		"scope": 5,
-		"restricted": false
-	},
-	"accessibility.verbosity.walkthrough": {
-		"description": "Provide information about how to open the walkthrough in an Accessible View.",
 		"type": "boolean",
 		"default": true,
 		"tags": [
@@ -69255,11 +69047,6 @@
 				"default": false,
 				"description": "repl Editor"
 			},
-			"workbench.editors.gettingStartedInput": {
-				"type": "boolean",
-				"default": false,
-				"description": "Welcome Page"
-			},
 			"terminalEditor": {
 				"type": "boolean",
 				"default": true,
@@ -69344,7 +69131,6 @@
 			"workbench.editor.browser": false,
 			"notebookOutputEditor": false,
 			"repl": false,
-			"workbench.editors.gettingStartedInput": false,
 			"terminalEditor": true,
 			"jupyter-notebook": false,
 			"notebookCoreTest": false,
@@ -69382,7 +69168,6 @@
 			"workbench.editor.browser",
 			"notebookOutputEditor",
 			"repl",
-			"workbench.editors.gettingStartedInput",
 			"jupyter-notebook",
 			"notebookCoreTest",
 			"notebook.nbdtest",
@@ -69420,7 +69205,6 @@
 					"workbench.editor.browser",
 					"notebookOutputEditor",
 					"repl",
-					"workbench.editors.gettingStartedInput",
 					"jupyter-notebook",
 					"notebookCoreTest",
 					"notebook.nbdtest",
@@ -69465,7 +69249,6 @@
 					"workbench.editor.browser",
 					"notebookOutputEditor",
 					"repl",
-					"workbench.editors.gettingStartedInput",
 					"jupyter-notebook",
 					"notebookCoreTest",
 					"notebook.nbdtest",

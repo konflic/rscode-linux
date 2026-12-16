@@ -1036,7 +1036,7 @@ fn prevented_by_host_page(data: &Value) -> bool {
 }
 
 /// webview.ts `handleKeyEvent`: every webview hands a key its host page sent back (`did-keydown`) to the keybindings.
-/// The extension editor's README, the welcome page's media, an editor inset and a notebook's outputs included: on Linux
+/// The extension editor's README, an editor inset and a notebook's outputs included: on Linux
 /// their view takes its keys from GPUI (`webview::page_takes_keystroke`), so this is the only way a key typed into them
 /// reaches a keybinding. An `element`'s view leaves GPUI each key its page did not prevent, and GPUI dispatches that
 /// from the element: dispatching it here too would run its binding twice (Cmd+W would close two editors).

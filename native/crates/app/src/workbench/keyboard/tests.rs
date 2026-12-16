@@ -399,7 +399,7 @@ fn a_key_a_webview_takes_runs_its_keybinding_once_through_the_page(cx: &mut Test
 }
 
 /// webview.ts `handleKeyEvent`: the key every webview's host page hands back (`did-keydown`) runs its keybinding, the
-/// extension editor's README, an editor inset, a notebook's outputs and the welcome page's media as well as a panel. On
+/// extension editor's README, an editor inset and a notebook's outputs as well as a panel. On
 /// Linux their view takes its keys from GPUI, so a host that dropped `did-keydown` lost Ctrl+P typed into it.
 #[gpui::test]
 fn a_key_any_webview_hands_back_runs_its_keybinding(cx: &mut TestAppContext) {
@@ -417,9 +417,6 @@ fn a_key_any_webview_hands_back_runs_its_keybinding(cx: &mut TestAppContext) {
         cx.run_until_parked();
         ran.push((id.clone(), calls.borrow_mut().drain(..).map(|(command, _)| command).collect::<Vec<_>>()));
     }
-    workbench.update_in(cx, |workbench, window, cx| workbench.handle_welcome_webview_event(event("welcome"), window, cx));
-    cx.run_until_parked();
-    ran.push(("welcome".into(), calls.borrow_mut().drain(..).map(|(command, _)| command).collect()));
     let once = |id: &str| (id.to_string(), vec!["quickOpen".to_string()]);
-    assert_eq!(ran, [once(&ids[0]), once(&ids[1]), once(&ids[2]), once("welcome")]);
+    assert_eq!(ran, [once(&ids[0]), once(&ids[1]), once(&ids[2])]);
 }

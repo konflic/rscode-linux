@@ -343,7 +343,8 @@ impl Workbench {
         };
         let input = self.quick_inputs.get_mut(id).expect("checked above");
         input.placeholder = provider.placeholder();
-        input.can_accept_in_background = provider != Provider::Commands;
+        input.is_command_palette = provider == Provider::Commands;
+        input.can_accept_in_background = !input.is_command_palette;
         let Some((entries, accepts, busy)) = picks else { return };
         input.busy = busy;
         // The Go to Line provider sets its one pick and its buttons itself; an empty pending list leaves an empty

@@ -13,7 +13,7 @@ use super::keybindings_editor_view::ModalHeader;
 use crate::commands::Outcome;
 use crate::file_dialog::FileDialog;
 use crate::input_box::InputBox;
-use crate::walkthroughs::{Node, parse_linked_text};
+use crate::notifications::{Node, parse_linked_text};
 
 /// `TrustedUriTableVirtualDelegate`.
 const HEADER_ROW_HEIGHT: f32 = 30.;

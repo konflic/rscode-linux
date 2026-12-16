@@ -74,10 +74,12 @@ impl CellMetrics {
         (cols.min(u16::MAX as f32) as u16, rows.min(u16::MAX as f32) as u16)
     }
 
-    fn font(&self, bold: bool, italic: bool) -> Font {
+    fn font(&self, bold: bool, italic: bool, needs_symbols: bool) -> Font {
+        static SYMBOLS: std::sync::LazyLock<gpui::FontFallbacks> = std::sync::LazyLock::new(|| gpui::FontFallbacks::from_fonts(vec![crate::terminal::SYMBOLS_FAMILY.into()]));
         Font {
             weight: if bold { self.bold_weight } else { self.normal_weight },
             style: if italic { FontStyle::Italic } else { FontStyle::Normal },
+            fallbacks: needs_symbols.then(|| SYMBOLS.clone()),
             ..font(self.family.clone())
         }
     }
@@ -479,6 +481,8 @@ fn paint_row_text(line: RowText, left: Pixels, baseline: Pixels, metrics: &CellM
     if line.cells.is_empty() {
         return;
     }
+    // Avoid fallback shaping on ASCII lines. GPUI checks the user's font first for each glyph.
+    let needs_symbols = !line.text.is_ascii();
     runs.clear();
     let mut run_style = None;
     for (index, cell) in line.cells.iter().enumerate() {
@@ -487,7 +491,7 @@ fn paint_row_text(line: RowText, left: Pixels, baseline: Pixels, metrics: &CellM
         match runs.last_mut() {
             Some(run) if run_style == Some(style) => run.len += end - cell.start,
             _ => {
-                runs.push(TextRun { len: end - cell.start, font: metrics.font(cell.bold, cell.italic), color: Hsla::default(), background_color: None, underline: None, strikethrough: None });
+                runs.push(TextRun { len: end - cell.start, font: metrics.font(cell.bold, cell.italic, needs_symbols), color: Hsla::default(), background_color: None, underline: None, strikethrough: None });
                 run_style = Some(style);
             }
         }

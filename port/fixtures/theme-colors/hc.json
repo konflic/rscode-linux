@@ -3193,10 +3193,6 @@
  "--vscode-toolsPanel-cornerRadius": "8px",
  "--vscode-tree-inactiveIndentGuidesStroke": "rgba(169, 169, 169, 0.4)",
  "--vscode-tree-indentGuidesStroke": "#a9a9a9",
- "--vscode-welcomePage-progress-background": "#000000",
- "--vscode-welcomePage-progress-foreground": "#21a6ff",
- "--vscode-welcomePage-tileBackground": "#000000",
- "--vscode-welcomePage-tileBorder": "#6fc3df",
  "--vscode-widget-border": "#6fc3df",
  "--vscode-window-activeBorder": "#6fc3df",
  "--vscode-window-inactiveBorder": "#6fc3df"

@@ -110,12 +110,10 @@ impl Workbench {
     pub(crate) fn release_host_models(&mut self, cx: &mut Context<Self>) {
         let count = self.editors.models.len();
         let scm_inputs = self.scm_input_models();
-        // A notebook cell's text model lives as long as its notebook, a playground snippet's as long as the playground.
-        let playground_open = self.playground_open();
+        // Keep cell models for as long as their notebook is open.
         let next_expiry = self.editors.release_models_except(Instant::now(), |model| {
             let scheme = model.document().scheme.clone();
             matches!(scheme.as_str(), crate::notebook::CELL_SCHEME | super::interactive::INPUT_SCHEME | super::comments::INPUT_SCHEME)
-                || (playground_open && scheme == super::walkthrough_part::SNIPPET_SCHEME)
                 || scm_inputs.iter().any(|(scheme, path)| model.document().is(scheme, path))
         });
         if self.editors.models.len() != count {
@@ -747,7 +745,7 @@ pub(crate) fn uri_parts(uri: &Value) -> Result<(&str, PathBuf), Value> {
     let (scheme, authority, path, query) = (part("scheme"), part("authority"), part("path"), part("query"));
     // editor.rs `split_query`: a non-file query stays in the model's path.
     let mut query = if query.is_empty() || scheme == "file" { String::new() } else { format!("?{query}") };
-    // editor.rs `split_fragment`: a notebook cell's or playground snippet's fragment too.
+    // editor.rs `split_fragment`: a notebook cell's fragment too.
     if crate::editor::has_fragment(scheme) {
         query.push('#');
         query.push_str(part("fragment"));

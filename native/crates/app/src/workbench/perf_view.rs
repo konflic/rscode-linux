@@ -23,7 +23,6 @@ impl Workbench {
         let pane = |scheme: &str| match scheme {
             "file" => "workbench.editors.files.textFileEditor".to_owned(),
             "untitled" => "workbench.editors.textResourceEditor".to_owned(),
-            super::welcome_page::WALKTHROUGH_SCHEME => "gettingStartedPage".to_owned(),
             scheme => scheme.to_owned(),
         };
         self.editors.active().map(|editor| pane(&editor.document().scheme)).into_iter().collect()

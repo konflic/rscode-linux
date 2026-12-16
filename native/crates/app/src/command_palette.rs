@@ -260,11 +260,6 @@ pub fn menu(extensions: &[ScannedExtension]) -> Vec<MenuItem> {
             source: None,
         })
         .collect();
-    // update.contribution.ts `ShowReleaseNotesAction` (f1), registered only with product.json `releaseNotesUrl`, which the reference has not.
-    if crate::product::get("releaseNotesUrl").is_string() {
-        let category = Some(crate::product::name_short().to_owned());
-        items.push(MenuItem { id: "update.showCurrentReleaseNotes".into(), title: "Show Release Notes".into(), category, description: None, when: None, precondition: None, source: None });
-    }
     items.push(MenuItem { id: crate::workbench::manage_stores::MANAGE_STORES.into(), title: "Manage Stores...".into(), category: Some("Extensions".into()), description: None, when: None, precondition: None, source: None });
     // terminal.clipboard.contribution.ts `terminalAvailableWhenClause`, the precondition and so the f1 item's `when`.
     let available = "terminalHasBeenCreated || terminalProcessSupported";

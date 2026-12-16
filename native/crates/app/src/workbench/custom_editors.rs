@@ -389,7 +389,7 @@ impl Workbench {
         let mut contributions = self.registered_editor_contributions();
         if contributions.iter().any(|contribution| contribution.when.is_some()) {
             let context = self.resolver_context();
-            contributions.retain(|contribution| crate::walkthroughs::when_holds(contribution.when.as_deref(), &context));
+            contributions.retain(|contribution| contribution.when.as_deref().and_then(crate::contextkey::Expr::deserialize).is_none_or(|when| when.evaluate(&context)));
         }
         contributions
     }

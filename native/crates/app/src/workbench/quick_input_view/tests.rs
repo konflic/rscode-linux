@@ -11,6 +11,32 @@ use crate::workbench::Workbench;
 use storage::Storage;
 
 #[gpui::test]
+fn command_palette_is_centered_and_filtering_keeps_the_input_still(cx: &mut TestAppContext) {
+    let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
+    let themes = scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
+    let theme = load_theme(&[themes], "Dark Modern").unwrap();
+    let (workbench, cx) = cx.add_window_view(|_, cx| {
+        let mut workbench = Workbench::new(theme, app_root, None, Languages::new(&[]), crate::default_settings(), HostSync::new(std::sync::mpsc::channel().0), cx);
+        workbench.set_default_keybindings(crate::keybindings::default_keybindings(&[]));
+        workbench.set_user_keybindings(Vec::new());
+        workbench
+    });
+    cx.run_until_parked();
+    let bounds = |cx: &mut gpui::VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.quick_inputs.bounds.get());
+    cx.simulate_keystrokes("ctrl-shift-p");
+    let start = bounds(cx);
+    let viewport = cx.update(|window, _| window.viewport_size());
+    assert!((start.center().x - viewport.width / 2.).abs() <= px(1.), "{start:?} in {viewport:?}");
+    assert!((start.center().y - viewport.height / 2.).abs() <= px(1.), "{start:?} in {viewport:?}");
+    cx.simulate_keystrokes("z z z z z z");
+    assert_eq!(bounds(cx).origin, start.origin);
+    assert!(bounds(cx).size.height < start.size.height);
+    cx.simulate_keystrokes("escape ctrl-p");
+    // The tracker measures inside the optional 1px widget border.
+    assert!((bounds(cx).origin.y - px(super::TOP)).abs() <= px(1.));
+}
+
+#[gpui::test]
 fn dragging_the_header_moves_the_quick_input_and_a_double_click_puts_it_back(cx: &mut TestAppContext) {
     let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
     let themes = scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();

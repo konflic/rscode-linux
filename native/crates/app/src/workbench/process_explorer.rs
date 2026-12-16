@@ -14,6 +14,7 @@ use storage::Storage;
 
 use super::Workbench;
 use super::context_menu::{LayoutAnchorPosition, layout2d};
+use super::title_bar_style;
 use crate::commands::Outcome;
 use crate::ps::{self, ProcessItem};
 
@@ -110,12 +111,15 @@ fn open_process_explorer(workbench: WeakEntity<Workbench>, storage: Arc<Mutex<St
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions { title: Some("Process Explorer".into()), appears_transparent: false, traffic_light_position: None }),
-        // `alwaysOnTop`: an NSPanel at the floating window level.
+        window_decorations: title_bar_style::window_options_decorations(workbench.read_with(cx, |workbench, _| workbench.native_title_bar).unwrap_or_default()),
+        app_owns_titlebar_drag: true,
+        window_min_size: Some(size(px(320.), px(160.))),
         kind: WindowKind::Floating,
         app_id: crate::product::linux_desktop_name(),
         ..Default::default()
     };
     let opened = cx.open_window_sync(options, |window, cx| {
+        title_bar_style::refresh_on_decorations_change(window);
         let closing_storage = storage.clone();
         window.on_window_should_close(cx, move |window, _| {
             save_window_state(&closing_storage, window);
@@ -282,6 +286,7 @@ pub struct ProcessExplorer {
     /// `RenderIndentGuides.OnHover`.
     tree_hovered: bool,
     focus: FocusHandle,
+    title_bar_press: title_bar_style::TitleBarPress,
     scroll: ScrollHandle,
     menu: Option<ProcessMenu>,
     _refresh: Task<()>,
@@ -316,10 +321,16 @@ impl ProcessExplorer {
             anchor: None,
             tree_hovered: false,
             focus,
+            title_bar_press: Default::default(),
             scroll: ScrollHandle::new(),
             menu: None,
             _refresh: refresh,
         }
+    }
+
+    fn close(&self, window: &mut Window) {
+        save_window_state(&self.storage, window);
+        window.remove_window();
     }
 
     /// `updateChildren`: nodes keep their state by pid; gone processes leave the selection.
@@ -406,11 +417,7 @@ impl ProcessExplorer {
                     kill(pid, libc::SIGTERM);
                 }
             }
-            // The editor's Close: the auxiliary window closes with its only editor.
-            "w" if only(control) => {
-                save_window_state(&self.storage, window);
-                window.remove_window();
-            }
+            "w" if only(control) => self.close(window),
             "a" if only(control) => self.selection = rows.iter().map(|row| row.id).collect(),
             "down" if plain || only(shift) => self.focus_row(&rows, focused.map_or(0, |index| (index + 1).min(last)), !plain),
             "up" if plain || only(shift) => self.focus_row(&rows, focused.map_or(last, |index| index.saturating_sub(1)), !plain),
@@ -726,6 +733,21 @@ impl Render for ProcessExplorer {
         let elements: Vec<AnyElement> = rows.iter().enumerate().map(|(index, row)| self.render_row(index, row, workbench, tree_focused, &active_guides, cx)).collect();
         let (background, foreground) = (workbench.color("editor.background"), workbench.color("foreground"));
         let menu = self.render_menu(workbench, cx);
+        let title_bar = (title_bar_style::draws_window_frame(window) && !window.is_fullscreen()).then(|| {
+            let active = window.is_window_active();
+            let background = workbench.theme.opaque_on_workbench(if active { "titleBar.activeBackground" } else { "titleBar.inactiveBackground" });
+            let foreground = workbench.theme.color(if active { "titleBar.activeForeground" } else { "titleBar.inactiveForeground" }).unwrap_or(foreground);
+            let title = div().flex_1().h_full().pl(px(12.)).flex().items_center().child("Process Explorer");
+            let controls = workbench.window_controls_with_close(foreground, background, window, cx.listener(|explorer, _, window, _| explorer.close(window)));
+            div()
+                .flex()
+                .flex_none()
+                .h(px(workbench.title_bar_height(true)))
+                .text_color(foreground)
+                .when_some(background, |bar, color| bar.bg(color))
+                .child(title_bar_style::drag_region(title, &self.title_bar_press))
+                .child(controls)
+        });
         let tree = div()
             .id("process-explorer")
             .role(Role::Tree)
@@ -741,7 +763,18 @@ impl Render for ProcessExplorer {
             .children(elements);
         // processExplorerControl.ts: a WorkbenchDataTree, which scrolls in a list's ScrollableElement.
         let tree = workbench_entity.update(cx, |workbench, cx| workbench.scrollable("process-explorer", Some(&self.scroll), tree, cx));
-        div().size_full().relative().bg(background).text_color(foreground).text_size(px(13.)).child(tree.size_full()).children(menu)
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(background)
+            .text_color(foreground)
+            .text_size(px(13.))
+            .children(title_bar)
+            .child(tree.flex_1())
+            .children(menu)
+            .children(title_bar_style::resize_edges(window))
     }
 }
 

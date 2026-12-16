@@ -386,10 +386,6 @@
 		"type": "boolean"
 	},
 	{
-		"key": "allWalkthroughsHidden",
-		"type": "boolean"
-	},
-	{
 		"key": "appearanceCustomizationHexInputFocus",
 		"type": "boolean"
 	},
@@ -2678,10 +2674,6 @@
 		"type": "string"
 	},
 	{
-		"key": "interactivePlaygroundFocus",
-		"type": "boolean"
-	},
-	{
 		"key": "interactiveWindowOpen",
 		"type": "boolean"
 	},
@@ -2692,10 +2684,6 @@
 	},
 	{
 		"key": "inTreeView",
-		"type": "boolean"
-	},
-	{
-		"key": "inWelcome",
 		"type": "boolean"
 	},
 	{

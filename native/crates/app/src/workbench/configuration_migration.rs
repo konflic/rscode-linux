@@ -276,8 +276,7 @@ fn signal_value(sound: Option<Value>, announcement: Option<Value>) -> Value {
     Value::Object(signal)
 }
 
-/// terminalConfiguration.ts, debugSettingMigration.ts, extensions.contribution.ts, search.contribution.ts,
-/// gettingStarted.contribution.ts.
+/// terminalConfiguration.ts, debugSettingMigration.ts, extensions.contribution.ts and search.contribution.ts.
 fn contribution_migrations() -> Vec<Migration> {
     vec![
         migration("terminal.integrated.enableBell", |enable_bell, read| {
@@ -305,9 +304,6 @@ fn contribution_migrations() -> Vec<Migration> {
             vec![pair("extensions.autoUpdate", Some(json!(if off { "off" } else { "on" })))]
         }),
         rename("search.experimental.quickAccess.preserveInput", "search.quickAccess.preserveInput"),
-        migration("workbench.startupEditor", |value, _| {
-            if *value == json!("agentSessionsWelcomePage") { vec![pair("workbench.startupEditor", Some(json!("welcomePage")))] } else { vec![] }
-        }),
     ]
 }
 
@@ -570,7 +566,6 @@ mod tests {
 	"debug.autoExpandLazyVariables": true,
 	"extensions.autoUpdate": "onlyEnabledExtensions",
 	"search.experimental.quickAccess.preserveInput": true,
-	"workbench.startupEditor": "agentSessionsWelcomePage",
 	"workbench.editor.experimental.newTabButton": true
 }"#;
         let (dir, mut settings) = settings_with("contributions", user, "{}");
@@ -593,7 +588,6 @@ mod tests {
         assert_eq!(value("extensions.autoUpdate"), Some(json!("on")));
         assert_eq!(value("search.experimental.quickAccess.preserveInput"), None);
         assert_eq!(value("search.quickAccess.preserveInput"), Some(json!(true)));
-        assert_eq!(value("workbench.startupEditor"), Some(json!("welcomePage")));
         assert_eq!(value("workbench.editor.experimental.newTabButton"), None);
         assert_eq!(value("workbench.editor.newTabButton"), Some(json!(true)));
         std::fs::remove_dir_all(dir).unwrap();

@@ -3322,13 +3322,6 @@
  "--vscode-tree-indentGuidesStroke": "#a9a9a9",
  "--vscode-tree-tableColumnsBorder": "rgba(97, 97, 97, 0.13)",
  "--vscode-tree-tableOddRowsBackground": "rgba(59, 59, 59, 0.04)",
- "--vscode-walkThrough-embeddedEditorBackground": "#f4f4f4",
- "--vscode-walkthrough-stepTitle-foreground": "#000000",
- "--vscode-welcomePage-progress-background": "#ffffff",
- "--vscode-welcomePage-progress-foreground": "#005fb8",
- "--vscode-welcomePage-tileBackground": "#f3f3f3",
- "--vscode-welcomePage-tileBorder": "rgba(0, 0, 0, 0.1)",
- "--vscode-welcomePage-tileHoverBackground": "#dfdfdf",
  "--vscode-widget-border": "#e5e5e5",
  "--vscode-widget-shadow": "rgba(0, 0, 0, 0.16)"
 }

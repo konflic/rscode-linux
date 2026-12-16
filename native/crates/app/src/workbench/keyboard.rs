@@ -579,10 +579,6 @@ impl Workbench {
         context.insert("commentEditorFocused".into(), json!(editor_focused && comment_editor));
         // commentThreadWidget.ts `CommentContextKeys.commentFocused`: the focus is in a thread's comments.
         context.insert("commentFocused".into(), json!(self.comments.thread_focus.is_focused(window)));
-        // walkThroughPart.ts WALK_THROUGH_FOCUS: the page's content element, not one of its editors, has the focus.
-        if self.playground_focused(window) {
-            context.insert("interactivePlaygroundFocus".into(), json!(true));
-        }
         if editor_focused {
             // contextkeys.ts `InputFocusedContext`: the editor's textarea is an editable element.
             context.insert("inputFocus".into(), json!(true));
@@ -654,8 +650,6 @@ impl Workbench {
             context.insert("breadcrumbsActive".into(), json!(self.breadcrumbs_active(window)));
             context.insert("breadcrumbsHasSymbols".into(), json!(breadcrumbs_possible && !self.breadcrumb_symbols(editor).is_empty()));
             let pane = match editor.document().scheme.as_str() {
-                _ if self.playground_active() => "workbench.editor.walkThroughPart",
-                super::welcome_page::WALKTHROUGH_SCHEME => "gettingStartedPage",
                 super::disassembly_view::DISASSEMBLY_SCHEME => "workbench.debug.disassemblyView",
                 _ if self.active_notebook_editor().is_some() => "workbench.editor.notebook",
                 // editor.contribution.ts: `TextResourceEditor` shows `UntitledTextEditorInput`.

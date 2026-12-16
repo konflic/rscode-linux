@@ -154,6 +154,7 @@ impl Registry {
         settings.extend(port);
         if cfg!(target_os = "linux") {
             settings.get_mut("workbench.modernUIFrostedGlass").expect("core setting")["default"] = json!(false);
+            settings.get_mut("terminal.integrated.tabs.showActions").expect("core setting")["default"] = json!("always");
         }
         if cfg!(windows) {
             settings.extend(windows_settings());

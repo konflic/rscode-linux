@@ -1259,20 +1259,8 @@
     "Help": {
       "items": [
         {
-          "id": "workbench.action.openWalkthrough",
-          "label": "Welcome"
-        },
-        {
           "id": "workbench.action.showCommands",
           "label": "Show All Commands"
-        },
-        {
-          "id": "workbench.action.showInteractivePlayground",
-          "label": "Editor Playgrou&&nd"
-        },
-        {
-          "id": "welcome.showAllWalkthroughs",
-          "label": "Open Walkthrough..."
         },
         {
           "id": "workbench.action.getStartedWithAccessibilityFeatures",

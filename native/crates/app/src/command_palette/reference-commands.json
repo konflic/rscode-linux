@@ -730,10 +730,6 @@
 		"workbench.action.chat.switchToNextModel": "Chat: Switch to Next Model",
 		"workbench.action.chat.switchToNextPinnedModel": "Chat: Switch to Next Pinned Model",
 		"workbench.action.chat.find": "Chat: Find in Chat",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.handsFree": "Developer: Voice Input Mode: Prototype Walkthrough — v4 — Hands-Free (Auto-Listen)",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.keyboardHold": "Developer: Voice Input Mode: Prototype Walkthrough — v1 — Keyboard Hold-to-Talk (Walkie-Talkie)",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.buttonHold": "Developer: Voice Input Mode: Prototype Walkthrough — v2 — Button Hold-to-Talk",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.clickToggle": "Developer: Voice Input Mode: Prototype Walkthrough — v3 — Button Click-to-Toggle Listening",
 		"workbench.action.chat.voiceInputMode.simulate.step": "Developer: Voice Input Mode: Prototype Step (Next State)",
 		"workbench.action.chat.voiceInputMode.simulate.clear": "Developer: Voice Input Mode: Simulate — Clear",
 		"workbench.action.chat.voiceInputMode.simulate.off": "Developer: Voice Input Mode: Simulate — Off (Disconnected)",
@@ -1090,7 +1086,6 @@
 		"workbench.action.tasks.openUserTasks": "Tasks: Open User Tasks",
 		"workbench.action.triggerReconnect": "Developer: Connection: Trigger Reconnect",
 		"workbench.action.pauseSocketWriting": "Developer: Connection: Pause socket writing",
-		"resetGettingStartedProgress": "Developer: Reset Welcome Page Walkthrough Progress",
 		"editor.action.toggleScreenReaderAccessibilityMode": "Toggle Screen Reader Accessibility Mode",
 		"editor.action.announceCursorPosition": "Announce Cursor Position",
 		"workbench.action.inspectKeyMappings": "Developer: Inspect Key Mappings",
@@ -1123,12 +1118,7 @@
 		"update.installUpdate": "Code - OSS Dev: Install Update",
 		"update.restartToUpdate": "Code - OSS Dev: Restart to Update",
 		"update.showUpdateInfo": "Developer: Show Update Info",
-		"workbench.action.openWalkthrough": "Help: Welcome",
-		"welcome.goBack": "Welcome: Go Back",
-		"welcome.showAllWalkthroughs": "Welcome: Open Walkthrough...",
-		"workbench.action.showInteractivePlayground": "Help: Interactive Editor Playground",
 		"welcome.showNewFileEntries": "Create: New File...",
-		"workbench.action.welcomeOnboarding2026": "Developer: Welcome Onboarding 2026",
 		"developer.onboarding.copyTryoutLink": "Developer: Copy Feature Example Link",
 		"workbench.action.onboarding.resetShownState": "Developer: Reset Onboarding Shown State",
 		"editor.showCallHierarchy": "Peek Call Hierarchy",
@@ -5728,34 +5718,6 @@
 			"precondition": "chatFindSupported && chatIsEnabled"
 		},
 		{
-			"id": "workbench.action.chat.voiceInputMode.simulate.walkthrough.handsFree",
-			"title": "Voice Input Mode: Prototype Walkthrough — v4 — Hands-Free (Auto-Listen)",
-			"category": "Developer",
-			"when": "isDevelopment",
-			"precondition": "isDevelopment"
-		},
-		{
-			"id": "workbench.action.chat.voiceInputMode.simulate.walkthrough.keyboardHold",
-			"title": "Voice Input Mode: Prototype Walkthrough — v1 — Keyboard Hold-to-Talk (Walkie-Talkie)",
-			"category": "Developer",
-			"when": "isDevelopment",
-			"precondition": "isDevelopment"
-		},
-		{
-			"id": "workbench.action.chat.voiceInputMode.simulate.walkthrough.buttonHold",
-			"title": "Voice Input Mode: Prototype Walkthrough — v2 — Button Hold-to-Talk",
-			"category": "Developer",
-			"when": "isDevelopment",
-			"precondition": "isDevelopment"
-		},
-		{
-			"id": "workbench.action.chat.voiceInputMode.simulate.walkthrough.clickToggle",
-			"title": "Voice Input Mode: Prototype Walkthrough — v3 — Button Click-to-Toggle Listening",
-			"category": "Developer",
-			"when": "isDevelopment",
-			"precondition": "isDevelopment"
-		},
-		{
 			"id": "workbench.action.chat.voiceInputMode.simulate.step",
 			"title": "Voice Input Mode: Prototype Step (Next State)",
 			"category": "Developer",
@@ -8854,15 +8816,6 @@
 			"categoryKey": "vs/platform/action/common/actionCommonCategories#developer"
 		},
 		{
-			"id": "resetGettingStartedProgress",
-			"title": "Reset Welcome Page Walkthrough Progress",
-			"titleKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStartedService#resetWelcomePageWalkthroughProgress",
-			"category": "Developer",
-			"categoryKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStartedService#developer",
-			"description": "Reset the progress of all Walkthrough steps on the Welcome Page to make them appear as if they are being viewed for the first time, providing a fresh start to the getting started experience.",
-			"descriptionKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStartedService#resetGettingStartedProgressDescription"
-		},
-		{
 			"id": "editor.action.toggleScreenReaderAccessibilityMode",
 			"title": "Toggle Screen Reader Accessibility Mode",
 			"titleKey": "vs/workbench/contrib/codeEditor/browser/accessibility/accessibility#toggleScreenReaderMode",
@@ -9092,40 +9045,6 @@
 			"precondition": "true"
 		},
 		{
-			"id": "workbench.action.openWalkthrough",
-			"title": "Welcome",
-			"titleKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#miWelcome",
-			"category": "Help",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#help",
-			"description": "Opens a Walkthrough to help you get started in VS Code.",
-			"descriptionKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#minWelcomeDescription"
-		},
-		{
-			"id": "welcome.goBack",
-			"title": "Go Back",
-			"titleKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#welcome.goBack",
-			"category": "Welcome",
-			"categoryKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#welcome",
-			"when": "activeEditor == 'gettingStartedPage'",
-			"precondition": "activeEditor == 'gettingStartedPage'"
-		},
-		{
-			"id": "welcome.showAllWalkthroughs",
-			"title": "Open Walkthrough...",
-			"titleKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#welcome.showAllWalkthroughs",
-			"category": "Welcome",
-			"categoryKey": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#welcome"
-		},
-		{
-			"id": "workbench.action.showInteractivePlayground",
-			"title": "Interactive Editor Playground",
-			"titleKey": "vs/workbench/contrib/welcomeWalkthrough/browser/editor/editorWalkThrough#editorWalkThrough",
-			"category": "Help",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#help",
-			"description": "Opens an interactive playground for learning about the editor.",
-			"descriptionKey": "vs/workbench/contrib/welcomeWalkthrough/browser/editor/editorWalkThrough#editorWalkThroughMetadata"
-		},
-		{
 			"id": "welcome.showNewFileEntries",
 			"title": "New File...",
 			"titleKey": "vs/workbench/contrib/welcomeViews/common/newFile.contribution#welcome.newFile",
@@ -9133,13 +9052,6 @@
 			"categoryKey": "vs/workbench/contrib/welcomeViews/common/newFile.contribution#Create",
 			"when": "!isSessionsWindow",
 			"precondition": "!isSessionsWindow"
-		},
-		{
-			"id": "workbench.action.welcomeOnboarding2026",
-			"title": "Welcome Onboarding 2026",
-			"titleKey": "vs/workbench/contrib/welcomeOnboarding/browser/welcomeOnboarding.contribution#welcomeOnboarding2026",
-			"category": "Developer",
-			"categoryKey": "vs/platform/action/common/actionCommonCategories#developer"
 		},
 		{
 			"id": "developer.onboarding.copyTryoutLink",
@@ -11852,7 +11764,6 @@
 		"planReviewFeedback.action.navigateNext",
 		"planReviewFeedback.action.navigatePrevious",
 		"refactorPreview",
-		"resetGettingStartedProgress",
 		"search.action.cancel",
 		"search.action.clearHistory",
 		"search.action.clearSearchResults",
@@ -11903,8 +11814,6 @@
 		"update.restartToUpdate",
 		"update.showUpdateInfo",
 		"voiceTranscripts.focus",
-		"welcome.goBack",
-		"welcome.showAllWalkthroughs",
 		"welcome.showNewFileEntries",
 		"workbench.action.addRootFolder",
 		"workbench.action.agentsLauncher",
@@ -12088,10 +11997,6 @@
 		"workbench.action.chat.voiceInputMode.simulate.off",
 		"workbench.action.chat.voiceInputMode.simulate.speaking",
 		"workbench.action.chat.voiceInputMode.simulate.step",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.buttonHold",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.clickToggle",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.handsFree",
-		"workbench.action.chat.voiceInputMode.simulate.walkthrough.keyboardHold",
 		"workbench.action.chatWindow.resetLayout",
 		"workbench.action.chatWindow.showChatOnly",
 		"workbench.action.chatWindow.showEditorAboveChat",
@@ -12305,7 +12210,6 @@
 		"workbench.action.openSnippets",
 		"workbench.action.openSurvey",
 		"workbench.action.openView",
-		"workbench.action.openWalkthrough",
 		"workbench.action.openWorkspace",
 		"workbench.action.openWorkspaceConfigFile",
 		"workbench.action.openWorkspaceInAgentsWindow",
@@ -12374,7 +12278,6 @@
 		"workbench.action.showEditorsInActiveGroup",
 		"workbench.action.showFilesQuickAccess",
 		"workbench.action.showGPUInfo",
-		"workbench.action.showInteractivePlayground",
 		"workbench.action.showMultipleEditorTabs",
 		"workbench.action.showOutputChannels",
 		"workbench.action.showPolicyDiagnostics",
@@ -12553,7 +12456,6 @@
 		"workbench.action.unlockEditorGroup",
 		"workbench.action.url.openUrl",
 		"workbench.action.webview.openDeveloperTools",
-		"workbench.action.welcomeOnboarding2026",
 		"workbench.action.zenHideEditorTabs",
 		"workbench.action.zenShowEditorTab",
 		"workbench.action.zenShowMultipleEditorTabs",
@@ -12840,9 +12742,6 @@
 			"About": "vs/workbench/browser/actions/windowActions#about",
 			"Show All Commands": "vs/workbench/contrib/quickaccess/browser/quickAccess.contribution#miShowAllCommands",
 			"Open &&Process Explorer": "vs/workbench/contrib/processExplorer/browser/processExplorer.contribution#miOpenProcessExplorerer",
-			"Welcome": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#miWelcome",
-			"Open Walkthrough...": "vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution#welcome.showAllWalkthroughs",
-			"Editor Playgrou&&nd": "vs/workbench/contrib/welcomeWalkthrough/browser/walkThrough.contribution#miPlayground",
 			"Toggle Developer Tools": "vs/workbench/electron-browser/actions/developerActions#toggleDevTools",
 			"Report &&Issue": "vs/workbench/contrib/issue/common/issue.contribution#miReportIssue"
 		},

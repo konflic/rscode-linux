@@ -154,7 +154,7 @@ impl Workbench {
     pub(super) fn terminal_appearance(&self, id: u32) -> (Option<String>, Option<String>) {
         let Some(instance) = self.terminal_view.instance(id) else { return (None, None) };
         let default_icon = self.setting("terminal.integrated.tabs.defaultIcon");
-        let icon = Some(instance.icon()).filter(|icon| default_icon.as_str().unwrap_or("terminal") != *icon).map(str::to_owned);
+        let icon = Some(self.terminal_instance_icon_name(instance)).filter(|icon| default_icon.as_str().unwrap_or("terminal") != icon);
         (icon, instance.launch.color.clone().filter(|color| !color.is_empty()))
     }
 
