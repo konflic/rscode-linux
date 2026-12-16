@@ -2,21 +2,22 @@
 
 An English-only Linux editor based on [RSCode](https://github.com/rokartur/rscode) and VS Code 1.150.0. The native workbench uses Rust and GPUI. Programming languages, Unicode text, keyboard layouts and language servers are still supported.
 
-## What’s new in 1.150.0.1+privacy3
+## What’s new in 1.150.0.1+privacy4
 
-**RSCode now requires Wayland. X11 support has been dropped.** Before upgrading, run `echo "$XDG_SESSION_TYPE"` in your desktop terminal. If it prints `x11`, switch to a Wayland session first or stay on [privacy2](https://github.com/konflic/rscode/releases/tag/v1.150.0.1%2Bprivacy2).
-
-- Help → About identifies the Pure Linux Edition and displays the full Debian package version. Copy includes the edition and version.
-- Keyboard mappings come from the compositor. System-wide shortcuts use the desktop portal when the desktop supports it.
-- The editor uses built-in message dialogs and the desktop file chooser.
+- RSCode opens, saves and reloads text files in the background. Closing a tab waits for the save to finish and keeps newer edits open.
+- File search preserves distinct Unicode filenames and filenames containing line breaks. It also reuses compiled glob patterns.
+- The encoding picker reads at most 64 KiB. RSCode calculates indentation guides for consecutive blank lines in a single pass.
+- Changing update settings during an installation no longer allows a second install to start.
 
 ## Install on Ubuntu 24.04 amd64
 
-Download the Debian package and its matching checksum from [Releases](https://github.com/konflic/rscode/releases). Run both commands from the download directory.
+**Wayland is required.** Check your session with `echo "$XDG_SESSION_TYPE"`. If it prints `x11`, switch to a Wayland session first or stay on [privacy2](https://github.com/konflic/rscode/releases/tag/v1.150.0.1%2Bprivacy2).
+
+Download the Debian package and its matching checksum from [Releases](https://github.com/konflic/rscode/releases). Run these commands from the download directory.
 
 ```bash
-sha256sum -c rscode_1.150.0.1+privacy3_amd64.deb.sha256
-sudo apt install ./rscode_1.150.0.1+privacy3_amd64.deb
+sha256sum -c rscode_1.150.0.1+privacy4_amd64.deb.sha256 &&
+  sudo apt install ./rscode_1.150.0.1+privacy4_amd64.deb
 ```
 
 Open RSCode from the applications menu or run `rscode .` in a project directory.
