@@ -82,9 +82,11 @@ pub mod test_quality {
     }
 }
 
-/// The port's version users see: VS Code's `version` with product.json `release` (port/product.json, the port's build
-/// of that VS Code version) as a fourth number, `1.151.0.1` or `1.151.0.1-insider`. Extensions see `crate::VERSION`.
+/// The fork's package version, falling back to the runtime's release for older bundles. Extensions see `crate::VERSION`.
 pub fn display_version() -> String {
+    if let Some(version) = get("debVersion").as_str().filter(|version| !version.is_empty()) {
+        return version.to_owned();
+    }
     with_release(get("version").as_str().unwrap_or_default(), get("release").as_u64().unwrap_or(0))
 }
 
@@ -127,7 +129,7 @@ mod tests {
         super::load(std::path::Path::new(env!("VSCODE_SRC")), false);
         let release = super::get("release").as_u64().expect("port/product.json has release");
         assert!(release > 0);
-        assert_eq!(super::display_version(), format!("1.151.0.{release}"));
+        assert_eq!(super::display_version(), super::get("debVersion").as_str().unwrap());
     }
 
     /// The release is the port's: extensions (init data, gallery and engines checks) keep VS Code's version.

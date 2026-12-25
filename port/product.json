@@ -10,6 +10,7 @@
 	"reportIssueUrl": "https://github.com/konflic/rscode-linux/issues/new",
 	"downloadUrl": "https://github.com/konflic/rscode-linux/releases/latest",
 	"release": 1,
+	"debVersion": "1.151.0.5.1-privacy",
 	"extensionEnabledApiProposals": {
 		"mrleemurray.theme-2026": [
 			"css"

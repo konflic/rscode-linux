@@ -23,7 +23,7 @@ fn candidate(release: &Value, installed: &str) -> anyhow::Result<Option<Update>>
     ensure!(release["draft"] == false && release["prerelease"] == false, "Expected a stable public release.");
     let tag = release["tag_name"].as_str().context("Missing release tag")?;
     let version = tag.strip_prefix('v').context("Expected a version tag starting with v")?;
-    ensure!(regex::Regex::new(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\+privacy[0-9]+$")?.is_match(version), "Unsupported package version.");
+    ensure!(regex::Regex::new(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(?:\+privacy[0-9]+|\.[0-9]+-privacy)$")?.is_match(version), "Unsupported package version.");
     if !newer(version, installed)? {
         return Ok(None);
     }
@@ -118,5 +118,25 @@ mod tests {
         bad = release();
         bad["tag_name"] = json!("v1.2.3.4+privacy1/redirect");
         assert!(candidate(&bad, current).is_err());
+    }
+
+    #[test]
+    fn fork_revisions_upgrade_legacy_packages_and_compare_numerically() {
+        let mut feed = release();
+        let set_version = |feed: &mut Value, version: &str| {
+            feed["tag_name"] = json!(format!("v{version}"));
+            feed["assets"][0]["name"] = json!(format!("rscode_{version}_amd64.deb"));
+        };
+        set_version(&mut feed, "1.151.0.5.1-privacy");
+        let update = candidate(&feed, "1.151.0.1+privacy7").unwrap().unwrap();
+        assert_eq!(update.product_version, "1.151.0.5.1-privacy");
+        assert_eq!(update.url, "https://github.com/konflic/rscode-linux/releases/download/v1.151.0.5.1-privacy/rscode_1.151.0.5.1-privacy_amd64.deb");
+        assert!(candidate(&feed, &update.product_version).unwrap().is_none());
+        set_version(&mut feed, "1.151.0.5.10-privacy");
+        assert!(candidate(&feed, "1.151.0.5.2-privacy").unwrap().is_some());
+        for invalid in ["1.151.0.5.1-privacy/redirect", "1.151.0.5.1-preview", "1.151.0.5-privacy"] {
+            set_version(&mut feed, invalid);
+            assert!(candidate(&feed, "1.151.0.1+privacy7").is_err());
+        }
     }
 }

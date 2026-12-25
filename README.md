@@ -4,7 +4,7 @@
 
 <h1 align="center">RSCode for Linux</h1>
 
-<p align="center">Latest version <strong>v1.151.0.1+privacy7</strong></p>
+<p align="center">Latest version <strong>v1.151.0.5.1-privacy</strong></p>
 
 RSCode for Linux is a Wayland-only fork of [RSCode](https://github.com/rokartur/rscode) with an English interface, privacy-focused defaults and manual updates. The editor and workbench are built in Rust with GPUI. VS Code extensions run in a separate host powered by Bun.
 
@@ -27,4 +27,4 @@ RSCode for Linux is a Wayland-only fork of [RSCode](https://github.com/rokartur/
 
 ## Latest Linux fixes
 
-The privacy7 release ports selected upstream fixes through December 25, 2026: safer SQLite recovery, settings and workspace preservation, bounded JSONC/plist parsing and VSIX extraction, Wayland webview startup and origin checks, Linux filename case handling, watcher exclusions, background backups, cached Source Control rows and indexed large-file edit offsets. NVIDIA EGL failures can fall back to Vulkan. Release packaging targets Ubuntu 24.04 amd64 `.deb` only.
+The 1.151.0.5.1-privacy release ports selected upstream fixes through December 25, 2026: safer SQLite recovery, settings and workspace preservation, bounded JSONC/plist parsing and VSIX extraction, Wayland webview startup and origin checks, Linux filename case handling, watcher exclusions, background backups, cached Source Control rows and indexed large-file edit offsets. NVIDIA EGL failures can fall back to Vulkan. Release packaging targets Ubuntu 24.04 amd64 `.deb` only.

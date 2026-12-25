@@ -6,6 +6,7 @@ import { displayVersion } from './app-files.ts';
 
 test('release number precedes an optional channel suffix', () => {
 	expect(displayVersion({ version: '1.151.0', release: 1 })).toBe('1.151.0.1');
+	expect(displayVersion({ version: '1.151.0', release: 1, debVersion: '1.151.0.5.1-privacy' })).toBe('1.151.0.5.1-privacy');
 	expect(displayVersion({ version: '1.151.0-insider', release: 1 })).toBe('1.151.0.1-insider');
 });
 

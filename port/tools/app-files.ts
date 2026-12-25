@@ -259,7 +259,8 @@ async function installNodeGyp() {
 }
 
 // The version users see (product.rs `with_release`): `1.148.0.1`, `1.148.0.1-insider`. Extensions keep `version`.
-export function displayVersion(product: { version: string; release: number }) {
+export function displayVersion(product: { version: string; release: number; debVersion?: string }) {
+	if (product.debVersion) return product.debVersion;
 	const [numbers, quality] = product.version.split('-', 2);
 	return `${numbers}.${product.release}${quality ? `-${quality}` : ''}`;
 }
