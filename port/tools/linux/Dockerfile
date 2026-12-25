@@ -1,7 +1,7 @@
-# Local Linux build and test image for x86_64 and aarch64.
+# Local Ubuntu 24.04 amd64 Debian build and Wayland test image.
 # Packages: GPUI's Linux platform (wu script/linux: xkbcommon, wayland, fontconfig, freetype, vulkan, alsa),
 # WebKitGTK 4.1 and libsecret for the webview and secrets, Sway and grim (a headless Wayland session and its screenshots) and Mesa's Vulkan driver to run the app headless,
-# squashfs-tools for port/tools/package-linux's AppImage, jq for port/tools/fetch-builtin-extensions, ripgrep for the
+# jq for port/tools/fetch-builtin-extensions, ripgrep for the
 # output filters of commands run here, cmake for wasmtime-c-api-impl (tree-sitter's wasm grammars).
 FROM rust:1.100.0-slim-trixie AS rust
 FROM ubuntu:24.04 AS native
@@ -14,7 +14,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev xkb-data \
       libvulkan1 mesa-vulkan-drivers libssl-dev libzstd-dev libdbus-1-dev \
       libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev dpkg-dev unzip xz-utils \
-      sway grim git file squashfs-tools jq ripgrep \
+      sway grim git file jq ripgrep \
     && rm -rf /var/lib/apt/lists/*
 
 # cargo-gc, so builds run as `cargo gc <cmd>` here too and the target volume stays bounded.
@@ -47,3 +47,6 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+
+# Required by docs/memory-safety.md and the local release checks.
+RUN rustup component add --toolchain 1.100.0 clippy rustfmt

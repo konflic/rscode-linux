@@ -34,6 +34,7 @@ mod comment;
 pub(crate) mod cursor;
 pub mod drag_and_drop;
 mod edit;
+mod utf16_offsets;
 #[cfg(test)]
 pub(crate) use edit::tests::editor as test_editor;
 pub mod edit_stack;
@@ -127,6 +128,7 @@ impl<T> PartialEq<Vec<T>> for DocumentLines where String: PartialEq<T> {
 
 /// The parts of a file that can be prepared without the UI-owned grammar registry.
 pub(crate) struct ParsedText {
+    utf16_offsets: utf16_offsets::Utf16Offsets,
     pub lines: Vec<String>,
     eol: Option<&'static str>,
     large: bool,
@@ -137,7 +139,7 @@ impl ParsedText {
     pub fn new(text: &str) -> Self {
         let (lines, eol) = split_lines(text);
         let large = too_large_for_tokenization(text, lines.len());
-        Self { lines, eol, large, indent: None }
+        Self { utf16_offsets: utf16_offsets::Utf16Offsets::new(&lines), lines, eol, large, indent: None }
     }
 
     pub fn prepare_indent(&mut self, language: String, options: config::indentation::CreationOptions, off_side: bool) {
@@ -154,6 +156,7 @@ pub struct TextDocument {
     pub path: PathBuf,
     pub lines: DocumentLines,
     pub(crate) initial_guides: Option<Vec<usize>>,
+    pub(crate) initial_utf16_offsets: Option<utf16_offsets::Utf16Offsets>,
     pub eol: &'static str,
     /// The `textFileService` encoding id, such as "utf8", "utf8bom" or "windows1252".
     pub encoding: String,
@@ -256,7 +259,7 @@ impl TextDocument {
     }
 
     pub(crate) fn from_parsed(scheme: &str, path: &Path, parsed: ParsedText, encoding: String, language_id: Option<&str>, languages: &Languages, settings: &Settings) -> Self {
-        let ParsedText { lines, eol: found_eol, large, indent } = parsed;
+        let ParsedText { lines, eol: found_eol, large, indent, utf16_offsets } = parsed;
         let associations = settings.get_value(Some("files.associations"), &Overrides::default()).unwrap_or_default();
         let (uri_path, _) = split_query(scheme, path);
         let configured = Languages::configured_language(&associations, uri_path);
@@ -273,7 +276,7 @@ impl TextDocument {
         let overrides = Overrides { resource: Some(path), override_identifier: Some(&language_id) };
         let too_large_for_tokenization = large && settings.get_value(Some("editor.largeFileOptimizations"), &overrides) != Some(serde_json::Value::Bool(false));
         let tokens = languages.tokenization(&language_id, settings, too_large_for_tokenization, &lines);
-        TextDocument { scheme: scheme.to_string(), path: path.to_path_buf(), lines: lines.into(), initial_guides, eol, encoding, language_id, indentation, off_side, folding_markers, word_pattern, block_comment, tokens, too_large_for_tokenization, open_error: None }
+        TextDocument { scheme: scheme.to_string(), path: path.to_path_buf(), lines: lines.into(), initial_guides, initial_utf16_offsets: Some(utf16_offsets), eol, encoding, language_id, indentation, off_side, folding_markers, word_pattern, block_comment, tokens, too_large_for_tokenization, open_error: None }
     }
 
     pub fn uri_string(&self) -> String {
@@ -818,6 +821,8 @@ pub fn push_drawn_char(out: &mut String, c: char, visible: usize, tab_size: usiz
 /// its indent guides, its marker decorations. Every editor of the resource shares it.
 pub struct TextModel {
     pub document: TextDocument,
+    /// Updated with `document.lines` by `OpenEditor::replace`.
+    utf16_offsets: utf16_offsets::Utf16Offsets,
     /// `getVersionId`: 1 when opened, one more per content change.
     pub version_id: u32,
     pub(crate) history: History,
@@ -943,6 +948,15 @@ const HOST_REFERENCE_MAX_LENGTH: usize = 80 * 1024 * 1024;
 const HOST_REFERENCE_MAX_COUNT: usize = 50;
 
 impl TextModel {
+    fn offset_at(&self, position: Position) -> usize {
+        self.utf16_offsets.line_start(position.line, self.document.eol.len()) + utf16_column(&self.document.lines[position.line], position.column)
+    }
+
+    fn position_at(&self, offset: usize) -> Position {
+        let (line, column) = self.utf16_offsets.line_and_column(offset, self.document.eol.len());
+        Position::new(line, char_column(&self.document.lines[line], column))
+    }
+
     /// `BoundModelReferenceCollection.add` with `getValueLength`.
     pub fn add_host_reference(&mut self, opened: Instant) {
         self.host_reference = Some(opened);
@@ -954,7 +968,8 @@ impl OpenEditor {
     fn new(mut document: TextDocument, preview: bool, model_id: u32, undo_redo: edit_stack::UndoService) -> Self {
         let indentation = document.indentation;
         let guides = document.initial_guides.take().unwrap_or_else(|| indent_guides(&document.lines, indentation.tab_size, indentation.indent_size(), document.off_side));
-        let model = TextModel { document, version_id: 1, history: History::default(), undo_redo, initial_undo_redo_snapshot: None, guides, host_reference: None, host_reference_length: 0, associated_file: false, preferred_name: None, markers: Vec::new(), markers_truncated: false, edits: Vec::new(), custom_document_dirty: false, semantic_tokens: Default::default() };
+        let utf16_offsets = document.initial_utf16_offsets.take().unwrap_or_else(|| utf16_offsets::Utf16Offsets::new(&document.lines));
+        let model = TextModel { document, utf16_offsets, version_id: 1, history: History::default(), undo_redo, initial_undo_redo_snapshot: None, guides, host_reference: None, host_reference_length: 0, associated_file: false, preferred_name: None, markers: Vec::new(), markers_truncated: false, edits: Vec::new(), custom_document_dirty: false, semantic_tokens: Default::default() };
         Self::of_model(Rc::new(RefCell::new(model)), preview, model_id)
     }
 
@@ -2265,6 +2280,7 @@ mod tests {
             block_comment: None,
             tokens: Tokenization::default(),
             initial_guides: None,
+            initial_utf16_offsets: None,
             too_large_for_tokenization: false,
             open_error: None,
         };
@@ -2298,6 +2314,7 @@ mod tests {
             block_comment: None,
             tokens: Tokenization::default(),
             initial_guides: None,
+            initial_utf16_offsets: None,
             too_large_for_tokenization: false,
             open_error: None,
         };
@@ -2359,6 +2376,7 @@ mod tests {
             block_comment: None,
             tokens: Tokenization::default(),
             initial_guides: None,
+            initial_utf16_offsets: None,
             too_large_for_tokenization: false,
             open_error: None,
         };

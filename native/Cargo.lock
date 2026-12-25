@@ -227,6 +227,7 @@ dependencies = [
  "ghostty_vt",
  "gpui",
  "gpui_platform_linux",
+ "gpui_sum_tree",
  "gtk",
  "icu_collator",
  "icu_locale_core",
@@ -3505,8 +3506,6 @@ dependencies = [
 [[package]]
 name = "khronos-egl"
 version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76"
 dependencies = [
  "libc",
  "libloading",
@@ -5818,9 +5817,11 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "storage"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

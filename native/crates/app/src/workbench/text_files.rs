@@ -73,7 +73,7 @@ type Stat = (SystemTime, u64);
 
 #[derive(Default)]
 pub(super) struct TextFiles {
-    stats: HashMap<(String, PathBuf), Stat>,
+    pub(super) stats: HashMap<(String, PathBuf), Stat>,
     // Each pending write waits for its predecessor's stat, including across file/userdata aliases.
     writes: HashMap<PathBuf, oneshot::Receiver<Option<Stat>>>,
     reloads: HashMap<(String, PathBuf), gpui::Task<()>>,

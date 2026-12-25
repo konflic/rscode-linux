@@ -12,8 +12,10 @@ source port/tools/vscode-src.sh
 if [[ $VSCODE_SRC != "$PWD/"* ]]; then
   mounts+=(-v "$VSCODE_SRC:$VSCODE_SRC:ro")
 fi
-docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUSTUP_TOOLCHAIN=1.100.0 -e VSCODE_SRC \
+# D-Bus needs a resolvable UID; use a container shell and a home separate from test fixtures.
+docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp/rscode-builder -e SHELL=/bin/bash -e RUSTUP_TOOLCHAIN=1.100.0 -e VSCODE_SRC \
+  -v /etc/passwd:/etc/passwd:ro -v /etc/group:/etc/group:ro \
   -v "$PWD:$PWD" -w "$PWD" "${mounts[@]}" \
   -e CARGO_HOME="$PWD/native/target/cargo-home" -e CARGO_TARGET_DIR="$PWD/native/target" \
   -e ZIG_GLOBAL_CACHE_DIR="$PWD/native/target/zig-cache" \
-  "rscode-linux:$tag" bash -c "$1"
+  "rscode-linux:$tag" bash -c 'mkdir -p "$HOME"; exec bash -c "$1"' rscode-build "$1"

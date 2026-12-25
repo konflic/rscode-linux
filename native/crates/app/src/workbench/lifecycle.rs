@@ -3,7 +3,7 @@
 //! then the "Do you want to save" confirm), the Quit menu's `confirmBeforeQuit` (menubar.ts), then the shutdown.
 
 use futures::channel::oneshot;
-use gpui::{App, AsyncApp, AsyncWindowContext, Context, PromptLevel, WeakEntity, Window, WindowHandle};
+use gpui::{App, AsyncApp, AsyncWindowContext, Context, PromptLevel, Task, WeakEntity, Window, WindowHandle};
 use serde_json::{Value, json};
 
 use super::Workbench;
@@ -254,9 +254,9 @@ async fn before_shutdown(workbench: &WeakEntity<Workbench>, reason: ShutdownReas
     if super::workspace_editing::save_untitled_before_shutdown(workbench, reason, cx).await {
         return true;
     }
-    let _ = workbench.update(cx, |workbench, _| workbench.suspend_backups(true));
+    let _ = workbench.update(cx, |workbench, cx| workbench.suspend_backups(true, cx));
     let veto = backup_tracker_before_shutdown(workbench, reason, cx).await;
-    let _ = workbench.update(cx, |workbench, _| workbench.suspend_backups(false));
+    let _ = workbench.update(cx, |workbench, cx| workbench.suspend_backups(false, cx));
     veto
 }
 
@@ -305,17 +305,24 @@ async fn backup_tracker_before_shutdown(workbench: &WeakEntity<Workbench>, reaso
     // An error saving is left to the steps below, as `doSaveAllBeforeShutdown` errors are only logged.
     futures::future::join_all(auto_saves).await;
     // `joinBackups`: a backup still being written lands before this one or the discard below.
-    let Ok(operations) = workbench.update(cx, |workbench, _| workbench.lifecycle.backups.take_operations()) else { return false };
-    futures::future::join_all(operations).await;
+    let Ok((text, documents)) = workbench.update(cx, |workbench, _| {
+        let backups = &mut workbench.lifecycle.backups;
+        (backups.text_operations(), backups.take_operations())
+    }) else { return false };
+    futures::future::join(futures::future::join_all(text), futures::future::join_all(documents)).await;
     let backed_up = workbench.update(cx, |workbench, cx| {
         if workbench.modified_working_copy_names().is_empty() {
             workbench.discard_all_backups();
-            return Some((true, Vec::new()));
+            return Some((Task::ready(true), Vec::new()));
         }
-        workbench.backs_up_on_shutdown(reason, cx).then(|| (workbench.backup_before_shutdown(), workbench.backup_documents_before_shutdown(cx)))
+        workbench.backs_up_on_shutdown(reason, cx).then(|| (workbench.backup_before_shutdown(cx), workbench.backup_documents_before_shutdown(cx)))
     });
     let backed_up = match backed_up {
-        Ok(Some((text, custom))) => Some(text && futures::future::join_all(custom).await.iter().all(|backup| matches!(backup, Ok(Some(_))))),
+        Ok(Some((text, custom))) => {
+            let (text, custom) = futures::future::join(text, futures::future::join_all(custom)).await;
+            Some(text && custom.iter().all(|backup| matches!(backup, Ok(Some(_))))
+                && workbench.read_with(cx, |workbench, _| workbench.text_backups_current()).unwrap_or(false))
+        }
         Ok(None) => None,
         Err(_) => Some(true),
     };

@@ -107,8 +107,8 @@ fn keybindings_workbench<'a>(cx: &'a mut TestAppContext, name: &str, text: &str)
 /// keybindingsEditorContribution.ts `_createDecoration`: the mark's `hoverMessage` shows in the editor hover.
 #[gpui::test]
 fn the_editor_hover_shows_the_message_of_a_marked_key(cx: &mut TestAppContext) {
-    // An unknown key resolves on Windows (see above), where ABNT_C1 is an error or info by the layout.
-    let key = if crate::keybindings::OS == crate::keybindings::Os::Windows { "ctrl+abnt_c1" } else { "cmd+nokey" };
+    // OEM spellings remain marked with the fallback mapper when a headless Wayland test has no seat.
+    let key = "ctrl+oem_1";
     let (_, message) = key_mark(key, &crate::keyboard_layout::current_raw_mapping()).expect("the key is marked");
     let (workbench, cx, dir, file) = keybindings_workbench(cx, "keybinding-mark-hover", &format!("[{{ \"key\": \"{key}\" }}]"));
     workbench.update_in(cx, |workbench, window, cx| workbench.open_disk_resource(files::user_data::SCHEME, file.clone(), true, window, cx));

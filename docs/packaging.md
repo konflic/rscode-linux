@@ -20,10 +20,10 @@ bun port/tools/build-exthost
 port/tools/package-linux
 ```
 
-The archive and AppImage go into the Cargo target directory, which defaults to `native/target`. The build also leaves an unpacked directory for packaging. For a memory-constrained build, set the following variables before compiling.
+The staging step writes `RSCode-linux-x64` in the Cargo target directory, which defaults to `native/target`. Run `port/tools/package-deb` to produce the amd64 Debian package and its SHA-256 file. For a memory-constrained build, set the following variables before compiling.
 
 ```bash
-export CARGO_BUILD_JOBS=6 CARGO_PROFILE_RELEASE_DEBUG=false
+export CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_DEBUG=false
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 ```
@@ -48,8 +48,4 @@ echo '51816fb5f8cc8b15423c462642da5917b57267953b07cfcfbcfeb9b4adaf6af1  native/t
 
 Run `bun test port/tools port/extensions` and `bun port/tools/docs-check.ts`. After extracting the Debian package with `dpkg-deb -x`, point `APP` at the extracted executable under `usr/lib/rscode/rscode`. Run `port/tools/linux/smoke` and `FIXTURE=privacy-tests port/tools/linux/smoke` with that variable exported. Install Sway and Mesa Vulkan drivers for these checks. The smoke runner creates a headless Wayland session with XWayland disabled. Run `RSCODE_LIB="$(dirname "$APP")" bun port/tools/telemetry-source-check` to scan the packaged editor and resources for known telemetry endpoints.
 
-Use the stable tag `v1.151.0.1+privacy6` for Debian version `1.151.0.1+privacy6`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.
-
-## Nix
-
-Build the local archive first. On the matching architecture, set `RSCODE_ARCHIVE` to its absolute path and run `nix build --impure`. The flake wraps this archive for Nix without downloading another editor.
+Use the stable tag `v1.151.0.1+privacy7` for Debian version `1.151.0.1+privacy7`. Upload the matching `.deb` and `.deb.sha256` files to the same GitHub release. Increment the privacy revision in `port/tools/package-deb` for each replacement. Keep the format `vMAJOR.MINOR.PATCH.BUILD+privacyN`. The update checker requires a published, stable release with an uploaded `rscode_VERSION_amd64.deb` and a GitHub-provided SHA-256 asset digest.

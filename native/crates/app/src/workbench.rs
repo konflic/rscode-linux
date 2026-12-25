@@ -2578,7 +2578,8 @@ mod tests {
         let editors = workbench.read_with(cx, |workbench, _| {
             workbench.editors.editors.iter().map(|editor| (editor.document().uri_string(), editor.preview, editor.document().lines[..2].join("\n"))).collect::<Vec<_>>()
         });
-        let expected = |name: &str| (format!("untitled:{name}"), false, "{\n\t\"layout\": {".to_owned());
+        // A headless test has no Wayland seat, so the layout is null (the fallback keyboard mapper).
+        let expected = |name: &str| (format!("untitled:{name}"), false, "{\n\t\"layout\": null,".to_owned());
         assert_eq!(editors, [expected("Untitled-1"), expected("Untitled-2")]);
     }
 

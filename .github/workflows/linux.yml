@@ -1,46 +1,27 @@
 name: Linux
 
-# Build the Linux archives, AppImages and stable amd64 Debian package on demand.
+# Build and verify the stable Wayland amd64 Debian package on demand.
 on:
   workflow_dispatch:
-    inputs:
-      prerelease:
-        description: An Insiders build (quality insider, version <VERSION>-insider)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   linux:
-    name: linux-${{ matrix.arch }}
-    # The binary needs the glibc it was linked with: ubuntu-latest (26.04) asks for GLIBC_2.43, which Debian 13 and
-    # Ubuntu 24.04 lack; 24.04's 2.39 matches port/tools/linux/Dockerfile.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: ubuntu-24.04
-            zig: x86_64
-            zig_sha256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            zig: aarch64
-            zig_sha256: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
-    runs-on: ${{ matrix.runner }}
+    name: Ubuntu 24.04 amd64
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: System packages
         # port/tools/linux/Dockerfile's list, with libkrb5-dev and libxkbfile-dev for VS Code's native modules;
-        # squashfs-tools for the AppImage.
+        # dpkg-dev for the Debian package.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config clang \
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config clang cmake libsqlite3-dev \
             libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev xkb-data \
-            libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev file squashfs-tools dpkg-dev jq unzip xz-utils
+            libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev file dpkg-dev jq unzip xz-utils
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -50,14 +31,14 @@ jobs:
       # Pinned by SHA, the action no longer reads the toolchain from its ref.
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: stable
+          toolchain: 1.100.0
       - name: Zig 0.17.1
         # Builds libghostty-vt (libghostty-vt-sys's build.rs).
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.17.1/zig-${{ matrix.zig }}-linux-0.17.1.tar.xz
-          echo "${{ matrix.zig_sha256 }}  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           tar xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/zig-${{ matrix.zig }}-linux-0.17.1" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
       - run: port/tools/fetch-ghostty-zig-packages
       - name: VS Code 1.151.0
         # @vscode/ripgrep's postinstall downloads from the GitHub API, which answers 403 to runners without a token.
@@ -69,30 +50,32 @@ jobs:
           VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.26.0 install
           npx -y pnpm@12.26.0 run compile
       - run: bun port/tools/build-exthost
-      # The fat LTO link of `app` outgrows the runner's 16 GB and the runner is shut down (exit 143).
-      - name: Swap
+      - name: cargo-gc
         run: |
-          sudo swapoff -a
-          sudo fallocate -l 16G /swapfile2
-          sudo chmod 600 /swapfile2
-          sudo mkswap /swapfile2
-          sudo swapon /swapfile2
-      # package-linux strips the debug info, so the release profile's is not built.
-      - run: cargo build --release -p app --locked
+          curl -fsSL -o "$RUNNER_TEMP/cargo-gc.tgz" https://github.com/leostera/cargo-gc/releases/download/v0.2/cargo-gc-v0.2-x86_64-unknown-linux-gnu.tar.gz
+          echo "d9c54f01095e39195173db70d97e792545a8d4745d30e80aabde33f2aa486601  $RUNNER_TEMP/cargo-gc.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/cargo-gc.tgz" -C "$HOME/.cargo/bin" ./cargo-gc
+      - run: cargo gc build --release -p app --locked
         working-directory: native
         env:
+          CARGO_BUILD_JOBS: '2'
           CARGO_PROFILE_RELEASE_DEBUG: 'false'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
       - run: port/tools/package-linux
-        env:
-          PRERELEASE: ${{ inputs.prerelease && '1' || '' }}
-      - name: Build Ubuntu package
-        if: matrix.arch == 'x64' && inputs.prerelease == false
-        run: port/tools/package-deb
+      - run: port/tools/package-deb
+      - name: Verify the Debian package
+        run: |
+          sudo apt-get install -y --no-install-recommends sway mesa-vulkan-drivers
+          dpkg-deb -x native/target/rscode_*_amd64.deb "$RUNNER_TEMP/rscode"
+          export APP="$RUNNER_TEMP/rscode/usr/lib/rscode/rscode"
+          port/tools/linux/smoke
+          FIXTURE=privacy-tests port/tools/linux/smoke
+          RSCODE_LIB="$(dirname "$APP")" bun port/tools/telemetry-source-check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-${{ matrix.arch }}
+          name: linux-amd64-deb
           path: |
-            native/target/RSCode-*-linux-${{ matrix.arch }}.tar.gz
-            native/target/RSCode-*-linux-${{ matrix.arch }}.AppImage
             native/target/rscode_*_amd64.deb*
           if-no-files-found: error

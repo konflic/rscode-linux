@@ -8,6 +8,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-rusqlite = "0.44"
+rusqlite = { version = "0.44", features = ["backup"] }
+getrandom = "0.4"
+tempfile = "3"
 serde.workspace = true
 serde_json.workspace = true

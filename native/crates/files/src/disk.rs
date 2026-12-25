@@ -9,9 +9,10 @@ use crate::EXECUTABLE;
 use crate::{DIRECTORY, FILE, FileSystem, LOCKED, Resource, Result, SYMBOLIC_LINK, Stat};
 use crate::{FILE_EXISTS, FILE_IS_A_DIRECTORY, FILE_NOT_A_DIRECTORY, FILE_NOT_FOUND, NO_PERMISSIONS, UNAVAILABLE, UNKNOWN, provider_error};
 
-/// diskFileSystemProviderClient.ts on macOS: FileReadWrite, FileOpenReadWriteClose, FileReadStream, FileFolderCopy,
-/// FileWriteUnlock, FileAtomicRead/Write/Delete, FileClone, FileRealpath, FileAppend, Trash; no PathCaseSensitive.
-pub const CAPABILITIES: u32 = 2 | 4 | 16 | 8 | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 12);
+/// diskFileSystemProviderClient.ts: FileReadWrite, FileOpenReadWriteClose, FileReadStream, FileFolderCopy,
+/// FileWriteUnlock, FileAtomicRead/Write/Delete, FileClone, FileRealpath, FileAppend, Trash, and PathCaseSensitive on Linux only (`isLinux`).
+pub const CAPABILITIES: u32 = 2 | 4 | 16 | 8 | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 12)
+    | if cfg!(target_os = "linux") { crate::PATH_CASE_SENSITIVE } else { 0 };
 
 /// The `file` scheme only.
 pub struct Disk;
@@ -119,7 +120,7 @@ pub(crate) fn validate_write(file: &Path, create: bool, overwrite: bool) -> Resu
 /// `validateMoveCopy`: the source must exist; an existing target needs `overwrite` and is deleted first unless both are files.
 fn validate_move_copy(from: &Path, to: &Path, copy: bool, overwrite: bool) -> Result<Stat> {
     let Ok(from_stat) = stat_path(from) else { return Err(provider_error(FILE_NOT_FOUND, "File to move/copy does not exist")) };
-    if from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase() {
+    if from == to {
         if copy {
             return Err(provider_error(FILE_EXISTS, "File cannot be copied to same path with different path case"));
         }

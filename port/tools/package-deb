@@ -20,7 +20,7 @@ release=$(jq -er '.release' port/product.json)
 jq -e --arg v "$version" --argjson r "$release" \
   '.version == $v and .release == $r and .applicationName == "rscode" and .quality == "stable"' "$src/product.json" >/dev/null ||
   { echo "Expected stable RSCode $version.$release resources" >&2; exit 1; }
-deb_version=$version.$release+privacy6
+deb_version=$version.$release+privacy7
 dpkg --validate-version "$deb_version"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -34,7 +34,7 @@ strip --strip-debug "$lib/rscode"
 install -m755 "$bundle/bun" "$lib/bun"
 install -m755 "$bundle/bin/rscode" "$lib/bin/rscode"
 ln -s ../lib/rscode/bin/rscode "$root/usr/bin/rscode"
-# Keep updates under the package manager's control, as in flake.nix.
+# Keep updates under the package manager's control.
 commit=$(git rev-parse HEAD)
 jq --slurpfile fork port/product.json --arg commit "$commit" --arg deb "$deb_version" '
   . + ($fork[0] | {licenseUrl, reportIssueUrl, downloadUrl})
@@ -45,6 +45,7 @@ jq --slurpfile fork port/product.json --arg commit "$commit" --arg deb "$deb_ver
 install -m644 out-exthost/bootstrap-exthost.js "$app/out-exthost/bootstrap-exthost.js"
 install -m644 NOTICE.txt "$app/NOTICE.txt"
 install -m644 port/fonts/LICENSE-Nerd-Fonts.txt "$app/LICENSE-Nerd-Fonts.txt"
+install -m644 native/vendor/khronos-egl/LICENSE-MIT "$app/LICENSE-khronos-egl.txt"
 port/tools/linux/prune-resources "$app"
 install -Dm644 "$bundle/com.rokartur.rscode.desktop" "$root/usr/share/applications/com.rokartur.rscode.desktop"
 install -Dm644 port/AppIcon.png "$root/usr/share/icons/hicolor/512x512/apps/rscode.png"

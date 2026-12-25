@@ -907,6 +907,7 @@ mod tests {
             word_pattern: None,
             block_comment: None,
             initial_guides: None,
+            initial_utf16_offsets: None,
             too_large_for_tokenization: false,
             open_error: None,
             tokens: Default::default(),

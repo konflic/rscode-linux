@@ -30,6 +30,7 @@ ttf-parser = "0.25"
 wuff = "0.2"
 raw-window-handle = "0.6"
 gpui.workspace = true
+gpui_sum_tree.workspace = true
 gpui_platform_linux.workspace = true
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 serde.workspace = true
