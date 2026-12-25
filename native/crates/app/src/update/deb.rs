@@ -22,18 +22,28 @@ fn newer(version: &str, installed: &str) -> anyhow::Result<bool> {
 fn candidate(release: &Value, installed: &str) -> anyhow::Result<Option<Update>> {
     ensure!(release["draft"] == false && release["prerelease"] == false, "Expected a stable public release.");
     let tag = release["tag_name"].as_str().context("Missing release tag")?;
-    let version = tag.strip_prefix('v').context("Expected a version tag starting with v")?;
-    ensure!(regex::Regex::new(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(?:\+privacy[0-9]+|\.[0-9]+-privacy)$")?.is_match(version), "Unsupported package version.");
+    ensure!(!tag.is_empty() && !matches!(tag, "." | "..") && !tag.chars().any(char::is_control), "Invalid release tag.");
+    // Tags identify releases; the package determines its version, independently of release naming conventions.
+    let mut packages = release["assets"].as_array().into_iter().flatten().filter_map(|asset| {
+        if asset["state"] != "uploaded" { return None; }
+        let file = asset["name"].as_str()?;
+        let version = file.strip_prefix("rscode_")?.strip_suffix("_amd64.deb")?;
+        Some((asset, file, version))
+    });
+    let (asset, file, version) = packages.next().context("The release has no amd64 package yet.")?;
+    ensure!(packages.next().is_none(), "The release has multiple amd64 packages; expected one.");
+    let validation = Command::new("/usr/bin/dpkg").args(["--validate-version", version]).output().context("Could not validate the Debian package version")?;
+    ensure!(validation.status.success(), "Invalid Debian package version: {version}");
     if !newer(version, installed)? {
         return Ok(None);
     }
-    let file = format!("rscode_{version}_amd64.deb");
-    let asset = release["assets"].as_array().and_then(|assets| assets.iter().find(|asset| asset["name"] == file && asset["state"] == "uploaded"))
-        .context("The release has no amd64 package yet.")?;
     let hash = asset["digest"].as_str().and_then(|s| s.strip_prefix("sha256:")).context("GitHub has no SHA-256 digest for this package.")?;
     ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "Invalid package digest.");
-    // Derive the entire URL from the fixed repository and constrained tag. Never follow a URL from a release description.
-    let url = format!("https://github.com/{RELEASE_REPOSITORY}/releases/download/{tag}/{file}").replace('+', "%2B");
+    // Encode both as individual path segments, so a tag cannot change the URL's host, query or path structure.
+    // Never follow a URL from a release description or asset metadata.
+    let mut url = url::Url::parse(&format!("https://github.com/{RELEASE_REPOSITORY}/releases/download/"))?;
+    url.path_segments_mut().expect("GitHub is a hierarchical URL").pop_if_empty().push(tag).push(file);
+    let url = url.as_str().replace('+', "%2B");
     let timestamp = release["published_at"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map_or(0, |d| d.timestamp_millis());
     Ok(Some(Update { version: tag.into(), product_version: version.into(), timestamp, url, sha256hash: hash.to_ascii_lowercase() }))
 }
@@ -116,7 +126,7 @@ mod tests {
         bad["assets"][0]["name"] = json!("another.deb");
         assert!(candidate(&bad, current).is_err());
         bad = release();
-        bad["tag_name"] = json!("v1.2.3.4+privacy1/redirect");
+        bad["tag_name"] = json!("..");
         assert!(candidate(&bad, current).is_err());
     }
 
@@ -134,9 +144,61 @@ mod tests {
         assert!(candidate(&feed, &update.product_version).unwrap().is_none());
         set_version(&mut feed, "1.151.0.5.10-privacy");
         assert!(candidate(&feed, "1.151.0.5.2-privacy").unwrap().is_some());
-        for invalid in ["1.151.0.5.1-privacy/redirect", "1.151.0.5.1-preview", "1.151.0.5-privacy"] {
+        for invalid in ["1.151.0.5.1-privacy/redirect", "", "latest", "1.0 bad", "-1.0"] {
             set_version(&mut feed, invalid);
             assert!(candidate(&feed, "1.151.0.1+privacy7").is_err());
         }
+    }
+
+    #[test]
+    fn package_versions_are_independent_of_tag_prefix_suffix_and_component_count() {
+        let mut feed = release();
+        for (tag, version) in [
+            ("v2.0", "2.0"),
+            ("2.1", "2.1-2"),
+            ("linux-stable", "2026.12.25+linux.1"),
+            ("release/next", "2:1.0~rc1-1"),
+            ("v1.151.0.5.1-privacy", "1.151.0.5.1-preview"),
+            ("another-name", "1.151.0.5-privacy"),
+        ] {
+            feed["tag_name"] = json!(tag);
+            feed["assets"][0]["name"] = json!(format!("rscode_{version}_amd64.deb"));
+            let update = candidate(&feed, "1.0").unwrap().unwrap();
+            assert_eq!(update.version, tag);
+            assert_eq!(update.product_version, version);
+            assert!(candidate(&feed, version).unwrap().is_none());
+        }
+        feed["assets"][0]["name"] = json!("rscode_2.0~rc1-1_amd64.deb");
+        assert!(candidate(&feed, "2.0-1").unwrap().is_none(), "Debian ordering prevents a downgrade");
+    }
+
+    #[test]
+    fn release_tags_cannot_redirect_downloads_outside_the_repository() {
+        let mut feed = release();
+        feed["tag_name"] = json!("linux/next?source=other#part%2F");
+        feed["assets"][0]["browser_download_url"] = json!("https://example.invalid/rscode.deb");
+        let update = candidate(&feed, "1.0").unwrap().unwrap();
+        assert_eq!(update.url, "https://github.com/konflic/rscode-linux/releases/download/linux%2Fnext%3Fsource=other%23part%252F/rscode_1.150.0.1%2Bprivacy10_amd64.deb");
+        for invalid in ["", ".", "..", "v2.0\n"] {
+            feed["tag_name"] = json!(invalid);
+            assert!(candidate(&feed, "1.0").is_err());
+        }
+    }
+
+    #[test]
+    fn package_selection_ignores_other_assets_and_rejects_ambiguity() {
+        let mut feed = release();
+        let asset = feed["assets"][0].clone();
+        for name in ["rscode_2.0_arm64.deb", "rscode_2.0_amd64.deb.sha256", "other_2.0_amd64.deb"] {
+            let mut other = asset.clone();
+            other["name"] = json!(name);
+            feed["assets"].as_array_mut().unwrap().push(other);
+        }
+        let mut pending = asset.clone();
+        pending["state"] = json!("new");
+        feed["assets"].as_array_mut().unwrap().push(pending);
+        assert_eq!(candidate(&feed, "1.0").unwrap().unwrap().product_version, "1.150.0.1+privacy10");
+        feed["assets"].as_array_mut().unwrap().push(asset);
+        assert!(candidate(&feed, "1.0").unwrap_err().to_string().contains("multiple amd64 packages"));
     }
 }
